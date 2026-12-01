@@ -42,6 +42,11 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            geminiRepository.availableModels.collect { models ->
+                _uiState.update { it.copy(availableModels = models) }
+            }
+        }
+        viewModelScope.launch {
             settingsRepository.userSettings.collect { settings ->
                 _uiState.update {
                     it.copy(
@@ -54,6 +59,9 @@ class ChatViewModel(
         viewModelScope.launch {
             apiKeyRepository.hasApiKey.collect { hasKey ->
                 _uiState.update { it.copy(hasApiKey = hasKey) }
+                if (hasKey) {
+                    refreshAvailableModels()
+                }
             }
         }
         viewModelScope.launch {
@@ -146,6 +154,15 @@ class ChatViewModel(
     fun selectModel(modelId: String) {
         viewModelScope.launch {
             settingsRepository.setSelectedModel(modelId)
+        }
+    }
+
+    fun refreshAvailableModels() {
+        if (_uiState.value.isRefreshingModels) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingModels = true) }
+            geminiRepository.refreshAvailableModels()
+            _uiState.update { it.copy(isRefreshingModels = false) }
         }
     }
 

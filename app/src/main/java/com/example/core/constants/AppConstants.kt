@@ -5,7 +5,7 @@ object AppConstants {
     const val GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/apikey"
 
     const val API_KEY_HEADER = "x-goog-api-key"
-    const val DEFAULT_MODEL_ID = "gemini-2.5-flash"
+    const val DEFAULT_MODEL_ID = "gemini-flash-latest"
 
     const val CONNECT_TIMEOUT_SECONDS = 20L
     const val READ_TIMEOUT_SECONDS = 60L

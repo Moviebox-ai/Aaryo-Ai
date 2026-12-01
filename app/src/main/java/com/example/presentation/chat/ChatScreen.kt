@@ -43,11 +43,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -111,8 +113,8 @@ fun ChatScreen(
     var showModelSheet by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val activeModel = remember(uiState.selectedModelId) {
-        AppConfig.modelById(uiState.selectedModelId)
+    val activeModel = remember(uiState.selectedModelId, uiState.availableModels) {
+        AppConfig.modelById(uiState.selectedModelId, uiState.availableModels)
     }
 
     LaunchedEffect(uiState.messages.size, uiState.isLoading) {
@@ -142,7 +144,12 @@ fun ChatScreen(
                 activeModel = activeModel,
                 connectionStatus = uiState.connectionStatus,
                 hasMessages = uiState.messages.isNotEmpty(),
-                onModelClick = { showModelSheet = true },
+                onModelClick = {
+                    showModelSheet = true
+                    if (uiState.isConfiguredForRequests) {
+                        viewModel.refreshAvailableModels()
+                    }
+                },
                 onClearClick = { showClearDialog = true },
                 onApiKeyClick = onNavigateToApiKeySettings,
                 onSettingsClick = onNavigateToSettings
@@ -258,6 +265,9 @@ fun ChatScreen(
         ) {
             ModelPickerSheetContent(
                 selectedModelId = uiState.selectedModelId,
+                models = uiState.availableModels,
+                isRefreshing = uiState.isRefreshingModels,
+                onRefresh = if (uiState.isConfiguredForRequests) viewModel::refreshAvailableModels else null,
                 onSelectModel = { modelId ->
                     viewModel.selectModel(modelId)
                     showModelSheet = false
@@ -740,28 +750,62 @@ private fun ChatErrorBanner(
 @Composable
 fun ModelPickerSheetContent(
     selectedModelId: String,
+    models: List<GeminiModelOption> = AppConfig.supportedModels,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     onSelectModel: (String) -> Unit
 ) {
+    val cleanSelected = AppConfig.normalizeModelId(selectedModelId)
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = stringResource(R.string.chat_model_sheet_title),
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Text(
-            text = stringResource(R.string.chat_model_sheet_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.chat_model_sheet_title),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    text = stringResource(R.string.chat_model_sheet_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (onRefresh != null) {
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !isRefreshing,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("refresh_models_button")
+                ) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.action_retry)
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        AppConfig.supportedModels.forEach { model ->
-            val isSelected = model.id == selectedModelId
+        models.forEach { model ->
+            val isSelected = model.id == cleanSelected
             Surface(
                 onClick = { onSelectModel(model.id) },
                 shape = RoundedCornerShape(16.dp),
@@ -800,7 +844,10 @@ fun ModelPickerSheetContent(
                             Text(
                                 text = model.displayName,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -815,9 +862,16 @@ fun ModelPickerSheetContent(
                             }
                         }
                         Text(
+                            text = model.id,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
                             text = model.tagline,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (isSelected) {

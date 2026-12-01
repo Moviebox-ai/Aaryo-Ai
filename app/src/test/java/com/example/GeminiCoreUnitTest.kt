@@ -1,14 +1,18 @@
 package com.example
 
 import com.example.core.config.ApiConnectionStatus
+import com.example.core.config.AppConfig
+import com.example.core.config.GeminiModelOption
 import com.example.core.error.AppError
 import com.example.core.error.ErrorHandler
 import com.example.data.local.InMemoryChatDataSource
 import com.example.data.local.SecureApiKeyStorage
+import com.example.data.remote.GeminiRemoteDataSource
 import com.example.data.remote.GeminiResponseParser
 import com.example.data.remote.dto.GeminiCandidateDto
 import com.example.data.remote.dto.GeminiContentDto
 import com.example.data.remote.dto.GeminiGenerateContentResponse
+import com.example.data.remote.dto.GeminiModelInfoResponse
 import com.example.data.remote.dto.GeminiPartDto
 import com.example.data.remote.dto.GeminiPromptFeedbackDto
 import com.example.domain.model.ChatMessage
@@ -102,6 +106,9 @@ class GeminiCoreUnitTest {
 
         val repo = object : GeminiRepository {
             override val messages: StateFlow<List<ChatMessage>> = dataSource.messages
+            override val availableModels: StateFlow<List<GeminiModelOption>> =
+                MutableStateFlow(AppConfig.supportedModels)
+
             override suspend fun generateReply(
                 conversationHistory: List<ChatMessage>,
                 modelId: String
@@ -113,6 +120,9 @@ class GeminiCoreUnitTest {
                     GeminiResult.Success(GeminiGenerationReply("Contextual reply", modelId))
                 }
             }
+
+            override suspend fun refreshAvailableModels(): GeminiResult<List<GeminiModelOption>> =
+                GeminiResult.Success(AppConfig.supportedModels)
 
             override fun appendMessage(message: ChatMessage) = dataSource.appendMessage(message)
             override fun updateMessageStatus(messageId: String, status: MessageStatus) =
@@ -164,5 +174,37 @@ class GeminiCoreUnitTest {
         assertEquals(ApiKeyFormatCheck.INVALID_FORMAT, validator.checkFormat("AIzaSy has spaces 1234567890"))
         assertEquals(ApiKeyFormatCheck.VALID, validator.checkFormat("AIzaSyD1234567890abcdefghijk"))
         assertEquals("AIzaSy••••••••hijk", SecureApiKeyStorage.maskKey("AIzaSyD1234567890abcdefghijk"))
+    }
+
+    @Test
+    fun `live model filter keeps only generateContent chat models and prioritizes flash latest`() {
+        val raw = listOf(
+            GeminiModelInfoResponse(
+                name = "models/embedding-001",
+                displayName = "Embedding",
+                supportedGenerationMethods = listOf("embedContent")
+            ),
+            GeminiModelInfoResponse(
+                name = "models/gemini-2.5-flash-image-generation",
+                displayName = "Image Gen",
+                supportedGenerationMethods = listOf("generateContent")
+            ),
+            GeminiModelInfoResponse(
+                name = "models/gemini-pro-latest",
+                displayName = "Gemini Pro Latest",
+                supportedGenerationMethods = listOf("generateContent", "countTokens")
+            ),
+            GeminiModelInfoResponse(
+                name = "models/gemini-flash-latest",
+                displayName = "Gemini Flash Latest",
+                supportedGenerationMethods = listOf("generateContent", "countTokens")
+            )
+        )
+
+        val filtered = GeminiRemoteDataSource.filterAndSortChatModels(raw)
+        assertEquals(2, filtered.size)
+        assertEquals("gemini-flash-latest", filtered[0].id)
+        assertEquals("gemini-pro-latest", filtered[1].id)
+        assertEquals("gemini-flash-latest", AppConfig.normalizeModelId("models/gemini-flash-latest"))
     }
 }

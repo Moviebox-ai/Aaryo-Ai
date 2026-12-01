@@ -31,38 +31,48 @@ data class GeminiModelOption(
 object AppConfig {
     val supportedModels: List<GeminiModelOption> = listOf(
         GeminiModelOption(
-            id = "gemini-2.5-flash",
-            displayName = "Gemini 2.5 Flash",
-            tagline = "Fast, balanced intelligence for everyday tasks",
+            id = "gemini-flash-latest",
+            displayName = "Gemini Flash (Latest)",
+            tagline = "Always uses Google's latest fast everyday Gemini Flash model",
             badge = "Recommended"
         ),
         GeminiModelOption(
-            id = "gemini-2.5-pro",
-            displayName = "Gemini 2.5 Pro",
+            id = "gemini-pro-latest",
+            displayName = "Gemini Pro (Latest)",
             tagline = "Deep reasoning, architecture, and complex coding",
             badge = "Pro"
         ),
         GeminiModelOption(
-            id = "gemini-2.5-flash-lite",
-            displayName = "Gemini 2.5 Flash-Lite",
+            id = "gemini-flash-lite-latest",
+            displayName = "Gemini Flash-Lite (Latest)",
             tagline = "Ultra-low latency for quick questions and drafts",
             badge = "Fastest"
         ),
         GeminiModelOption(
-            id = "gemini-2.0-flash",
-            displayName = "Gemini 2.0 Flash",
-            tagline = "Stable previous-generation general model",
-            badge = "Legacy"
+            id = "gemini-2.5-flash",
+            displayName = "Gemini 2.5 Flash",
+            tagline = "Specific Gemini 2.5 Flash version (if enabled for your key)",
+            badge = "2.5"
         )
     )
 
-    fun modelById(id: String): GeminiModelOption =
-        supportedModels.firstOrNull { it.id == id } ?: GeminiModelOption(
-            id = id.ifBlank { AppConstants.DEFAULT_MODEL_ID },
-            displayName = id.ifBlank { AppConstants.DEFAULT_MODEL_ID },
-            tagline = "Custom Gemini model configuration",
-            badge = "Custom"
-        )
+    fun normalizeModelId(raw: String): String =
+        raw.trim().removePrefix("models/").ifBlank { AppConstants.DEFAULT_MODEL_ID }
+
+    fun modelById(
+        id: String,
+        availableModels: List<GeminiModelOption> = supportedModels
+    ): GeminiModelOption {
+        val cleanId = normalizeModelId(id)
+        return availableModels.firstOrNull { it.id == cleanId }
+            ?: supportedModels.firstOrNull { it.id == cleanId }
+            ?: GeminiModelOption(
+                id = cleanId,
+                displayName = cleanId,
+                tagline = "Active Gemini model",
+                badge = "Live"
+            )
+    }
 }
 
 data class UserSettings(

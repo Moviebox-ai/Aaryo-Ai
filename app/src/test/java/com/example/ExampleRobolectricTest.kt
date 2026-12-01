@@ -9,7 +9,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.config.ApiConnectionStatus
+import com.example.core.config.AppConfig
 import com.example.core.config.AppThemeMode
+import com.example.core.config.GeminiModelOption
 import com.example.core.config.UserSettings
 import com.example.core.network.NetworkConnectivityMonitor
 import com.example.data.local.CryptoEngine
@@ -160,6 +162,8 @@ class ExampleRobolectricTest {
 private class FakeGeminiRepository : GeminiRepository {
     private val dataSource = InMemoryChatDataSource()
     override val messages: StateFlow<List<ChatMessage>> = dataSource.messages
+    override val availableModels: StateFlow<List<GeminiModelOption>> =
+        MutableStateFlow(AppConfig.supportedModels).asStateFlow()
 
     override suspend fun generateReply(
         conversationHistory: List<ChatMessage>,
@@ -173,6 +177,9 @@ private class FakeGeminiRepository : GeminiRepository {
             )
         )
     }
+
+    override suspend fun refreshAvailableModels(): GeminiResult<List<GeminiModelOption>> =
+        GeminiResult.Success(AppConfig.supportedModels)
 
     override fun appendMessage(message: ChatMessage) = dataSource.appendMessage(message)
     override fun updateMessageStatus(messageId: String, status: MessageStatus) =

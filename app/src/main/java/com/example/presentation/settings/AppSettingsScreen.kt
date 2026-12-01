@@ -90,8 +90,8 @@ fun AppSettingsScreen(
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
-    val activeModel = remember(uiState.userSettings.selectedModelId) {
-        AppConfig.modelById(uiState.userSettings.selectedModelId)
+    val activeModel = remember(uiState.userSettings.selectedModelId, uiState.availableModels) {
+        AppConfig.modelById(uiState.userSettings.selectedModelId, uiState.availableModels)
     }
 
     Scaffold(
@@ -154,7 +154,10 @@ fun AppSettingsScreen(
                         icon = Icons.Outlined.AutoAwesome,
                         title = stringResource(R.string.settings_model_title),
                         subtitle = activeModel.displayName,
-                        onClick = { showModelSheet = true },
+                        onClick = {
+                            showModelSheet = true
+                            viewModel.refreshAvailableModels()
+                        },
                         testTag = "settings_model_row"
                     )
                 }
@@ -259,6 +262,9 @@ fun AppSettingsScreen(
         ) {
             ModelPickerSheetContent(
                 selectedModelId = uiState.userSettings.selectedModelId,
+                models = uiState.availableModels,
+                isRefreshing = uiState.isRefreshingModels,
+                onRefresh = viewModel::refreshAvailableModels,
                 onSelectModel = { modelId ->
                     viewModel.setSelectedModel(modelId)
                     showModelSheet = false

@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.core.config.ApiConnectionStatus
+import com.example.core.config.AppConfig
 import com.example.core.error.AppError
 import com.example.data.local.SecureApiKeyStorage
 import com.example.data.remote.GeminiRemoteDataSource
@@ -69,14 +70,33 @@ class ApiKeyRepositoryImpl(
             modelId = modelId
         )
 
-        _connectionStatus.value = when (result) {
-            is GeminiResult.Success -> ApiConnectionStatus.CONNECTED
-            is GeminiResult.Failure -> when (result.error) {
-                is AppError.InvalidApiKey, is AppError.Unauthorized -> ApiConnectionStatus.INVALID
-                else -> if (_hasApiKey.value) ApiConnectionStatus.SAVED_UNVERIFIED else ApiConnectionStatus.NOT_CONFIGURED
+        return when (result) {
+            is GeminiResult.Success -> {
+                _connectionStatus.value = ApiConnectionStatus.CONNECTED
+                val liveModels = result.data
+                val cleanSelected = AppConfig.normalizeModelId(modelId)
+                val matchingModel = liveModels.firstOrNull { it.id == cleanSelected }
+                val activeDisplay = if (matchingModel != null) {
+                    matchingModel.displayName
+                } else {
+                    val best = liveModels.firstOrNull()
+                    if (best != null) {
+                        settingsRepository.setSelectedModel(best.id)
+                        best.displayName
+                    } else {
+                        cleanSelected
+                    }
+                }
+                GeminiResult.Success(activeDisplay)
+            }
+            is GeminiResult.Failure -> {
+                _connectionStatus.value = when (result.error) {
+                    is AppError.InvalidApiKey, is AppError.Unauthorized -> ApiConnectionStatus.INVALID
+                    else -> if (_hasApiKey.value) ApiConnectionStatus.SAVED_UNVERIFIED else ApiConnectionStatus.NOT_CONFIGURED
+                }
+                result
             }
         }
-        return result
     }
 
     override fun markConnectionStatus(status: ApiConnectionStatus) {

@@ -48,5 +48,12 @@ data class GeminiPromptFeedbackDto(
 @JsonClass(generateAdapter = true)
 data class GeminiModelInfoResponse(
     @Json(name = "name") val name: String? = null,
-    @Json(name = "displayName") val displayName: String? = null
+    @Json(name = "displayName") val displayName: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "supportedGenerationMethods") val supportedGenerationMethods: List<String>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GeminiModelsListResponse(
+    @Json(name = "models") val models: List<GeminiModelInfoResponse>? = null
 )

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.config.ApiConnectionStatus
+import com.example.core.config.AppConfig
 import com.example.core.config.AppThemeMode
+import com.example.core.config.GeminiModelOption
 import com.example.core.config.UserSettings
 import com.example.domain.repository.ApiKeyRepository
 import com.example.domain.repository.GeminiRepository
@@ -17,6 +19,8 @@ import kotlinx.coroutines.launch
 
 data class AppSettingsUiState(
     val userSettings: UserSettings = UserSettings(),
+    val availableModels: List<GeminiModelOption> = AppConfig.supportedModels,
+    val isRefreshingModels: Boolean = false,
     val connectionStatus: ApiConnectionStatus = ApiConnectionStatus.NOT_CONFIGURED,
     val messageCount: Int = 0
 )
@@ -34,6 +38,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.userSettings.collect { settings ->
                 _uiState.update { it.copy(userSettings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            geminiRepository.availableModels.collect { models ->
+                _uiState.update { it.copy(availableModels = models) }
             }
         }
         viewModelScope.launch {
@@ -57,6 +66,15 @@ class SettingsViewModel(
     fun setSelectedModel(modelId: String) {
         viewModelScope.launch {
             settingsRepository.setSelectedModel(modelId)
+        }
+    }
+
+    fun refreshAvailableModels() {
+        if (_uiState.value.isRefreshingModels) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingModels = true) }
+            geminiRepository.refreshAvailableModels()
+            _uiState.update { it.copy(isRefreshingModels = false) }
         }
     }
 
