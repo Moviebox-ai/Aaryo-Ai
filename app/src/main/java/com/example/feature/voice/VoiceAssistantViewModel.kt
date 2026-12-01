@@ -1,5 +1,6 @@
 package com.example.feature.voice
 
+import android.content.Intent
 import android.speech.SpeechRecognizer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -64,10 +65,11 @@ data class VoiceAssistantUiState(
     val partialTranscript: String = "",
     val commandInput: String = "",
     val lastTranscript: String = "",
-    val lastReply: String = "Live 'Hey Aaryo' mode is ready. Just say \"Hey Aaryo\" followed by any command or question—no tap needed.",
+    val lastReply: String = "Live 'Hello Aaryo' mode is ready. Just say \"Hello Aaryo\" followed by any command or question—no tap needed.",
     val lastActionBadge: String? = null,
     val lastActionSucceeded: Boolean = true,
     val errorText: String? = null,
+    val showVoicePopupFallback: Boolean = false,
     val history: List<VoiceInteractionEntry> = emptyList(),
     val notes: List<LocalNote> = emptyList(),
     val reminders: List<LocalReminder> = emptyList()
@@ -96,6 +98,8 @@ class VoiceAssistantViewModel(
     private var isScreenVisible: Boolean = false
     private var wasSpeaking: Boolean = false
     private var consecutiveBusyCount: Int = 0
+    private var consecutiveDisconnectCount: Int = 0
+    private var useDefaultLocaleFallback: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -204,7 +208,16 @@ class VoiceAssistantViewModel(
             }
             VoiceSessionPhase.PROCESSING -> Unit
             VoiceSessionPhase.IDLE, VoiceSessionPhase.ERROR -> {
-                _uiState.update { it.copy(isMicMuted = false, errorText = null) }
+                consecutiveBusyCount = 0
+                consecutiveDisconnectCount = 0
+                useDefaultLocaleFallback = false
+                _uiState.update {
+                    it.copy(
+                        isMicMuted = false,
+                        errorText = null,
+                        showVoicePopupFallback = false
+                    )
+                }
                 if (current.settings.handsFreeWakeWordEnabled) {
                     startStandbyListening(clearFollowUp = true)
                 } else {
@@ -230,7 +243,16 @@ class VoiceAssistantViewModel(
     }
 
     fun resumeLiveMic() {
-        _uiState.update { it.copy(isMicMuted = false, errorText = null) }
+        consecutiveBusyCount = 0
+        consecutiveDisconnectCount = 0
+        useDefaultLocaleFallback = false
+        _uiState.update {
+            it.copy(
+                isMicMuted = false,
+                errorText = null,
+                showVoicePopupFallback = false
+            )
+        }
         if (_uiState.value.settings.handsFreeWakeWordEnabled) {
             startStandbyListening(clearFollowUp = true)
         } else {
@@ -239,6 +261,9 @@ class VoiceAssistantViewModel(
     }
 
     fun startListening() {
+        consecutiveBusyCount = 0
+        consecutiveDisconnectCount = 0
+        useDefaultLocaleFallback = false
         startActiveCommandListening()
     }
 
@@ -263,7 +288,16 @@ class VoiceAssistantViewModel(
     }
 
     private fun startStandbyListening(clearFollowUp: Boolean) {
-        if (!_uiState.value.isSpeechAvailable) return
+        if (!_uiState.value.isSpeechAvailable) {
+            _uiState.update {
+                it.copy(
+                    phase = VoiceSessionPhase.ERROR,
+                    showVoicePopupFallback = true,
+                    errorText = "Live speech service unavailable on this device. Tap 'Use Voice Popup' to speak."
+                )
+            }
+            return
+        }
         restartLoopJob?.cancel()
         val settings = _uiState.value.settings
         _uiState.update {
@@ -279,7 +313,16 @@ class VoiceAssistantViewModel(
     }
 
     private fun startActiveCommandListening() {
-        if (!_uiState.value.isSpeechAvailable) return
+        if (!_uiState.value.isSpeechAvailable) {
+            _uiState.update {
+                it.copy(
+                    phase = VoiceSessionPhase.ERROR,
+                    showVoicePopupFallback = true,
+                    errorText = "Live speech service unavailable on this device. Tap 'Use Voice Popup' to speak."
+                )
+            }
+            return
+        }
         restartLoopJob?.cancel()
         ttsController.stop()
         val settings = _uiState.value.settings
@@ -291,6 +334,7 @@ class VoiceAssistantViewModel(
                 awaitingFollowUpCommand = true,
                 wakeWordDetected = true,
                 errorText = null,
+                showVoicePopupFallback = false,
                 partialTranscript = ""
             )
         }
@@ -300,6 +344,7 @@ class VoiceAssistantViewModel(
     private fun launchRecognizerSession(language: AssistantLanguage) {
         speechController.startListening(
             language = language,
+            useDefaultLocaleFallback = useDefaultLocaleFallback,
             onPartialResult = { partial ->
                 if (_uiState.value.phase == VoiceSessionPhase.STANDBY &&
                     AaryoPersonality.containsWakeWord(partial)
@@ -314,6 +359,9 @@ class VoiceAssistantViewModel(
             },
             onFinalResult = { transcript ->
                 consecutiveBusyCount = 0
+                consecutiveDisconnectCount = 0
+                useDefaultLocaleFallback = false
+                _uiState.update { it.copy(showVoicePopupFallback = false, errorText = null) }
                 handleRecognizedTranscript(transcript)
             },
             onError = { errorCode, message ->
@@ -322,8 +370,46 @@ class VoiceAssistantViewModel(
         )
     }
 
+    fun createVoicePopupIntent(): Intent =
+        speechController.buildSystemVoicePopupIntent(_uiState.value.settings.language)
+
+    fun handleSystemVoicePopupResult(transcript: String) {
+        val clean = transcript.trim()
+        if (clean.isEmpty()) return
+        consecutiveBusyCount = 0
+        consecutiveDisconnectCount = 0
+        useDefaultLocaleFallback = false
+        _uiState.update {
+            it.copy(
+                errorText = null,
+                showVoicePopupFallback = false,
+                wakeWordDetected = true
+            )
+        }
+        val stripped = AaryoPersonality.stripWakeWord(clean)
+        if (AaryoPersonality.containsWakeWord(clean) &&
+            (stripped.isBlank() || AaryoPersonality.isHelloAaryoGreeting(clean))
+        ) {
+            soundEffectsPlayer.playActivateChime(_uiState.value.settings.soundEffectsEnabled)
+            val greetingReply = "Yes, I'm listening."
+            _uiState.update {
+                it.copy(
+                    phase = VoiceSessionPhase.IDLE,
+                    awaitingFollowUpCommand = true,
+                    lastTranscript = clean,
+                    lastReply = greetingReply,
+                    lastActionBadge = "Wake Word Active",
+                    lastActionSucceeded = true
+                )
+            }
+            speakIfEnabled(greetingReply, keepFollowUpOpen = true)
+        } else {
+            executeVoiceCommand(stripped.ifBlank { clean })
+        }
+    }
+
     /**
-     * Handles final STT speech results in both "Hey Aaryo" Standby and Active Follow-Up modes.
+     * Handles final STT speech results in both "Hello Aaryo" Standby and Active Follow-Up modes.
      */
     fun handleRecognizedTranscript(transcript: String) {
         val clean = transcript.trim()
@@ -383,7 +469,7 @@ class VoiceAssistantViewModel(
         executeVoiceCommand(effectiveCommand)
     }
 
-    private fun handleRecognizerError(errorCode: Int, message: String) {
+    internal fun handleRecognizerError(errorCode: Int, message: String) {
         val current = _uiState.value
         val canLoop = isScreenVisible &&
             current.hasMicPermission &&
@@ -395,9 +481,10 @@ class VoiceAssistantViewModel(
             SpeechRecognizer.ERROR_NO_MATCH,
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 consecutiveBusyCount = 0
+                consecutiveDisconnectCount = 0
                 if (canLoop) {
                     _uiState.update { it.copy(awaitingFollowUpCommand = false, wakeWordDetected = false) }
-                    scheduleNextHandsFreeCycle(delayMs = 350L)
+                    scheduleNextHandsFreeCycle(delayMs = 650L)
                 } else {
                     _uiState.update {
                         it.copy(
@@ -411,10 +498,79 @@ class VoiceAssistantViewModel(
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                 consecutiveBusyCount += 1
                 if (canLoop && consecutiveBusyCount <= 4) {
-                    scheduleNextHandsFreeCycle(delayMs = 800L * consecutiveBusyCount)
+                    scheduleNextHandsFreeCycle(delayMs = 900L * consecutiveBusyCount)
                 } else {
                     _uiState.update {
-                        it.copy(phase = VoiceSessionPhase.ERROR, errorText = message)
+                        it.copy(
+                            phase = VoiceSessionPhase.ERROR,
+                            errorText = message,
+                            showVoicePopupFallback = true
+                        )
+                    }
+                }
+            }
+            SpeechRecognizerController.ERROR_TOO_MANY_REQUESTS -> {
+                speechController.resetRecognizer()
+                consecutiveBusyCount += 1
+                if (canLoop && consecutiveBusyCount <= 3) {
+                    scheduleNextHandsFreeCycle(delayMs = 2500L * consecutiveBusyCount)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            phase = VoiceSessionPhase.ERROR,
+                            awaitingFollowUpCommand = false,
+                            errorText = message,
+                            showVoicePopupFallback = true
+                        )
+                    }
+                }
+            }
+            SpeechRecognizerController.ERROR_SERVER_DISCONNECTED -> {
+                speechController.resetRecognizer()
+                consecutiveDisconnectCount += 1
+                if (canLoop && consecutiveDisconnectCount <= 3) {
+                    scheduleNextHandsFreeCycle(delayMs = 1200L * consecutiveDisconnectCount)
+                } else if (!canLoop &&
+                    isScreenVisible &&
+                    current.hasMicPermission &&
+                    !current.isMicMuted &&
+                    current.isSpeechAvailable &&
+                    consecutiveDisconnectCount == 1
+                ) {
+                    scheduleSingleActiveRetry(delayMs = 1200L)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            phase = VoiceSessionPhase.ERROR,
+                            awaitingFollowUpCommand = false,
+                            errorText = message,
+                            showVoicePopupFallback = true
+                        )
+                    }
+                }
+            }
+            SpeechRecognizerController.ERROR_LANGUAGE_NOT_SUPPORTED,
+            SpeechRecognizerController.ERROR_LANGUAGE_UNAVAILABLE -> {
+                if (!useDefaultLocaleFallback &&
+                    isScreenVisible &&
+                    current.hasMicPermission &&
+                    !current.isMicMuted &&
+                    current.isSpeechAvailable
+                ) {
+                    useDefaultLocaleFallback = true
+                    if (canLoop) {
+                        scheduleNextHandsFreeCycle(delayMs = 500L)
+                    } else {
+                        scheduleSingleActiveRetry(delayMs = 500L)
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            phase = VoiceSessionPhase.ERROR,
+                            awaitingFollowUpCommand = false,
+                            errorText = message,
+                            showVoicePopupFallback = true
+                        )
                     }
                 }
             }
@@ -425,7 +581,11 @@ class VoiceAssistantViewModel(
                     scheduleNextHandsFreeCycle(delayMs = 1500L)
                 } else {
                     _uiState.update {
-                        it.copy(phase = VoiceSessionPhase.ERROR, errorText = message)
+                        it.copy(
+                            phase = VoiceSessionPhase.ERROR,
+                            errorText = message,
+                            showVoicePopupFallback = true
+                        )
                     }
                 }
             }
@@ -439,9 +599,27 @@ class VoiceAssistantViewModel(
                     it.copy(
                         phase = VoiceSessionPhase.ERROR,
                         awaitingFollowUpCommand = false,
-                        errorText = message
+                        errorText = message,
+                        showVoicePopupFallback = true
                     )
                 }
+            }
+        }
+    }
+
+    private fun scheduleSingleActiveRetry(delayMs: Long) {
+        restartLoopJob?.cancel()
+        restartLoopJob = viewModelScope.launch {
+            delay(delayMs)
+            val latest = _uiState.value
+            if (isScreenVisible &&
+                latest.hasMicPermission &&
+                !latest.isMicMuted &&
+                latest.isSpeechAvailable &&
+                latest.phase != VoiceSessionPhase.PROCESSING &&
+                latest.phase != VoiceSessionPhase.SPEAKING
+            ) {
+                startActiveCommandListening()
             }
         }
     }

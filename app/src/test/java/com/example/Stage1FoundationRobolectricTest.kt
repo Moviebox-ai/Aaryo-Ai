@@ -47,6 +47,7 @@ import com.example.feature.home.HomeDashboardScreen
 import com.example.feature.home.HomeViewModel
 import com.example.feature.voice.VoiceAssistantScreen
 import com.example.feature.voice.VoiceAssistantViewModel
+import com.example.feature.voice.VoiceSessionPhase
 import com.example.ui.theme.GemChatTheme
 import com.example.voice.SoundEffectsPlayer
 import com.example.voice.SpeechRecognizerController
@@ -406,15 +407,15 @@ class Stage1FoundationRobolectricTest {
     }
 
     @Test
-    fun `hey aaryo wake word detects commands and handles hands free standby flow`() {
-        assertTrue(AaryoPersonality.containsWakeWord("Hey Aaryo"))
-        assertTrue(AaryoPersonality.containsWakeWord("hey aaryo flashlight on karo"))
-        assertTrue(AaryoPersonality.containsWakeWord("Ok Aaryo, what is the battery"))
-        assertTrue(AaryoPersonality.containsWakeWord("हे आर्यो बैटरी बताओ"))
+    fun `hello aaryo wake word detects commands and handles hands free standby flow`() {
+        assertTrue(AaryoPersonality.containsWakeWord("Hello Aaryo"))
+        assertTrue(AaryoPersonality.containsWakeWord("hello aaryo flashlight on karo"))
+        assertTrue(AaryoPersonality.containsWakeWord("Hey Aaryo, what is the battery"))
+        assertTrue(AaryoPersonality.containsWakeWord("हेलो आर्यो बैटरी बताओ"))
         assertFalse(AaryoPersonality.containsWakeWord("Someone talking in background"))
 
-        assertEquals("", AaryoPersonality.stripWakeWord("Hey Aaryo!"))
-        assertEquals("flashlight on karo", AaryoPersonality.stripWakeWord("Hey Aaryo, flashlight on karo"))
+        assertEquals("", AaryoPersonality.stripWakeWord("Hello Aaryo!"))
+        assertEquals("flashlight on karo", AaryoPersonality.stripWakeWord("Hello Aaryo, flashlight on karo"))
 
         val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
         val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
@@ -444,28 +445,135 @@ class Stage1FoundationRobolectricTest {
             !vm.uiState.value.settings.autoSpeakReplies
         }
 
-        // 1. Random background speech without "Hey Aaryo" should be ignored in standby
+        // 1. Random background speech without "Hello Aaryo" should be ignored in standby
         vm.handleRecognizedTranscript("Just random room chatter")
         assertEquals(null, vm.uiState.value.lastActionBadge)
 
-        // 2. Standalone "Hey Aaryo" wakes up the assistant for a follow-up command
-        vm.handleRecognizedTranscript("Hey Aaryo")
+        // 2. Standalone "Hello Aaryo" wakes up the assistant for a follow-up command
+        vm.handleRecognizedTranscript("Hello Aaryo")
         assertTrue(vm.uiState.value.awaitingFollowUpCommand)
         assertEquals("Wake Word Active", vm.uiState.value.lastActionBadge)
 
-        // 3. Follow-up utterance executes directly without needing to repeat "Hey Aaryo"
+        // 3. Follow-up utterance executes directly without needing to repeat "Hello Aaryo"
         vm.handleRecognizedTranscript("Calculate 9 * 9")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             vm.uiState.value.lastReply.contains("81")
         }
         assertFalse(vm.uiState.value.awaitingFollowUpCommand)
 
-        // 4. Single-breath "Hey Aaryo <command>" executes immediately
-        vm.handleRecognizedTranscript("Hey Aaryo save note Buy almonds")
+        // 4. Single-breath "Hello Aaryo <command>" executes immediately
+        vm.handleRecognizedTranscript("Hello Aaryo save note Buy almonds")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             notesStore.notes.value.any { it.content.contains("Buy almonds") }
         }
         assertTrue(vm.uiState.value.lastReply.contains("Buy almonds"))
+    }
+
+    @Test
+    fun `speech error 11 auto reconnects then surfaces voice popup fallback on repeated disconnects`() {
+        val code11Message = SpeechRecognizerController.mapErrorMessage(
+            SpeechRecognizerController.ERROR_SERVER_DISCONNECTED
+        )
+        assertFalse(code11Message.contains("code 11", ignoreCase = true))
+        assertTrue(code11Message.contains("Voice Popup", ignoreCase = true))
+
+        val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
+        val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
+        val executor = VoiceTaskExecutor(
+            deviceController = DeviceController(context),
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            usageStatsRepository = usageStatsRepository
+        )
+        val vm = VoiceAssistantViewModel(
+            speechController = SpeechRecognizerController(context, availabilityChecker = { true }),
+            ttsController = TextToSpeechController(context),
+            soundEffectsPlayer = SoundEffectsPlayer(),
+            voiceTaskExecutor = executor,
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            geminiRepository = FakeStage1GeminiRepository(),
+            settingsRepository = FakeStage1SettingsRepository(),
+            usageStatsRepository = usageStatsRepository,
+            connectivityMonitor = alwaysOnlineMonitor()
+        )
+        vm.setAutoSpeak(false)
+        vm.onScreenVisibilityChanged(visible = true, hasMicPermission = true)
+
+        // First 3 transient Error 11 disconnects should auto-recover without flashing ERROR
+        repeat(3) {
+            vm.handleRecognizerError(
+                SpeechRecognizerController.ERROR_SERVER_DISCONNECTED,
+                code11Message
+            )
+            assertFalse(vm.uiState.value.showVoicePopupFallback)
+            assertTrue(vm.uiState.value.phase != VoiceSessionPhase.ERROR)
+        }
+
+        // 4th consecutive Error 11 exposes ERROR + Voice Popup fallback button
+        vm.handleRecognizerError(
+            SpeechRecognizerController.ERROR_SERVER_DISCONNECTED,
+            code11Message
+        )
+        assertEquals(VoiceSessionPhase.ERROR, vm.uiState.value.phase)
+        assertTrue(vm.uiState.value.showVoicePopupFallback)
+        assertEquals(code11Message, vm.uiState.value.errorText)
+
+        composeTestRule.setContent {
+            GemChatTheme(themeMode = AppThemeMode.DARK) {
+                VoiceAssistantScreen(viewModel = vm, onOpenChat = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("voice_popup_fallback_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Using System Voice Popup result clears fallback error and executes command
+        vm.handleSystemVoicePopupResult("Hello Aaryo Calculate 7 * 8")
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            vm.uiState.value.lastReply.contains("56")
+        }
+        assertFalse(vm.uiState.value.showVoicePopupFallback)
+        assertEquals(null, vm.uiState.value.errorText)
+    }
+
+    @Test
+    fun `speech error 12 falls back to device default locale before failing`() {
+        val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
+        val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
+        val executor = VoiceTaskExecutor(
+            deviceController = DeviceController(context),
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            usageStatsRepository = usageStatsRepository
+        )
+        val vm = VoiceAssistantViewModel(
+            speechController = SpeechRecognizerController(context, availabilityChecker = { true }),
+            ttsController = TextToSpeechController(context),
+            soundEffectsPlayer = SoundEffectsPlayer(),
+            voiceTaskExecutor = executor,
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            geminiRepository = FakeStage1GeminiRepository(),
+            settingsRepository = FakeStage1SettingsRepository(),
+            usageStatsRepository = usageStatsRepository,
+            connectivityMonitor = alwaysOnlineMonitor()
+        )
+        vm.onScreenVisibilityChanged(visible = true, hasMicPermission = true)
+
+        val err12Msg = SpeechRecognizerController.mapErrorMessage(
+            SpeechRecognizerController.ERROR_LANGUAGE_NOT_SUPPORTED
+        )
+        // First language error switches to default locale fallback quietly
+        vm.handleRecognizerError(SpeechRecognizerController.ERROR_LANGUAGE_NOT_SUPPORTED, err12Msg)
+        assertFalse(vm.uiState.value.showVoicePopupFallback)
+        assertTrue(vm.uiState.value.phase != VoiceSessionPhase.ERROR)
+
+        // Second language error when even default locale isn't available surfaces fallback
+        vm.handleRecognizerError(SpeechRecognizerController.ERROR_LANGUAGE_NOT_SUPPORTED, err12Msg)
+        assertEquals(VoiceSessionPhase.ERROR, vm.uiState.value.phase)
+        assertTrue(vm.uiState.value.showVoicePopupFallback)
     }
 
     private fun alwaysOnlineMonitor(): NetworkConnectivityMonitor = object : NetworkConnectivityMonitor {

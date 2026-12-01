@@ -293,11 +293,11 @@ fun AppSettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Hands-Free \"Hey Aaryo\" Mic",
+                                    text = "Hands-Free \"Hello Aaryo\" Mic",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Automatically listen for \"Hey Aaryo\" on the Voice screen",
+                                    text = "Automatically listen for \"Hello Aaryo\" on the Voice screen",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

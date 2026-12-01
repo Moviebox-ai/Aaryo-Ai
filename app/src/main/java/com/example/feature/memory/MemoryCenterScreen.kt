@@ -184,7 +184,7 @@ fun MemoryCenterScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "Enabled memories are securely injected into Gemini prompts across both AI Chat and \"Hey Aaryo\" Voice so Aaryo remembers your preferences, stack, and goals.",
+                                text = "Enabled memories are securely injected into Gemini prompts across both AI Chat and \"Hello Aaryo\" Voice so Aaryo remembers your preferences, stack, and goals.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

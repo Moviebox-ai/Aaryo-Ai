@@ -1,7 +1,9 @@
 package com.example.feature.voice
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -111,6 +113,20 @@ fun VoiceAssistantScreen(
         viewModel.onMicPermissionResult(granted)
     }
 
+    val voicePopupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val transcript = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+            if (transcript.isNotBlank()) {
+                viewModel.handleSystemVoicePopupResult(transcript)
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -141,12 +157,12 @@ fun VoiceAssistantScreen(
 
     val statusLabel = when (uiState.phase) {
         VoiceSessionPhase.IDLE -> when {
-            !uiState.hasMicPermission -> "ALLOW MIC FOR 'HEY AARYO'"
+            !uiState.hasMicPermission -> "ALLOW MIC FOR 'HELLO AARYO'"
             uiState.isMicMuted -> "LIVE MIC MUTED"
-            else -> "'HEY AARYO' STANDBY PAUSED"
+            else -> "'HELLO AARYO' STANDBY PAUSED"
         }
-        VoiceSessionPhase.STANDBY -> "MIC LIVE • SAY \"HEY AARYO\""
-        VoiceSessionPhase.LISTENING -> "HEY AARYO ACTIVE • SPEAK NOW"
+        VoiceSessionPhase.STANDBY -> "MIC LIVE • SAY \"HELLO AARYO\""
+        VoiceSessionPhase.LISTENING -> "HELLO AARYO ACTIVE • SPEAK NOW"
         VoiceSessionPhase.PROCESSING -> "EXECUTING VIA AARYO…"
         VoiceSessionPhase.SPEAKING -> "VOCALIZING REPLY…"
         VoiceSessionPhase.ERROR -> "ATTENTION REQUIRED"
@@ -162,7 +178,7 @@ fun VoiceAssistantScreen(
     }
 
     val centerCoreLabel = when (uiState.phase) {
-        VoiceSessionPhase.STANDBY -> "HEY AARYO"
+        VoiceSessionPhase.STANDBY -> "HELLO AARYO"
         VoiceSessionPhase.LISTENING -> "LISTENING"
         VoiceSessionPhase.PROCESSING -> "THINKING"
         VoiceSessionPhase.SPEAKING -> "SPEAKING"
@@ -188,7 +204,7 @@ fun VoiceAssistantScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
                 title = "Voice Command Core",
-                subtitle = "GEMINI-STYLE LIVE MIC • \"HEY AARYO\""
+                subtitle = "GEMINI-STYLE LIVE MIC • \"HELLO AARYO\""
             )
 
             Box(
@@ -223,7 +239,7 @@ fun VoiceAssistantScreen(
                                     },
                                     size = 196.dp,
                                     centerLabel = centerCoreLabel,
-                                    contentDesc = "Toggle live Hey Aaryo microphone",
+                                    contentDesc = "Toggle live Hello Aaryo microphone",
                                     onClick = handleLiveMicAction,
                                     modifier = Modifier.testTag("voice_core_button")
                                 )
@@ -269,9 +285,9 @@ fun VoiceAssistantScreen(
                                         }
                                         else -> {
                                             val buttonText = if (!uiState.hasMicPermission) {
-                                                "Enable 'Hey Aaryo' Mic"
+                                                "Enable 'Hello Aaryo' Mic"
                                             } else {
-                                                "Resume 'Hey Aaryo' Mic"
+                                                "Resume 'Hello Aaryo' Mic"
                                             }
                                             JarvisActionButton(
                                                 text = buttonText,
@@ -294,7 +310,7 @@ fun VoiceAssistantScreen(
 
                                 if (permissionDenied) {
                                     Text(
-                                        text = "Microphone permission is required for hands-free 'Hey Aaryo' listening. Tap above to allow.",
+                                        text = "Microphone permission is required for hands-free 'Hello Aaryo' listening. Tap above to allow.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center
@@ -306,6 +322,21 @@ fun VoiceAssistantScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center
+                                    )
+                                }
+                                if (uiState.showVoicePopupFallback || uiState.phase == VoiceSessionPhase.ERROR) {
+                                    JarvisActionButton(
+                                        text = "Use Voice Popup",
+                                        icon = Icons.Rounded.Mic,
+                                        outlined = true,
+                                        onClick = {
+                                            runCatching {
+                                                voicePopupLauncher.launch(viewModel.createVoicePopupIntent())
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("voice_popup_fallback_button")
                                     )
                                 }
                             }
@@ -613,9 +644,9 @@ fun VoiceAssistantScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Hands-Free \"Hey Aaryo\" Mic", style = MaterialTheme.typography.bodyMedium)
+                                        Text("Hands-Free \"Hello Aaryo\" Mic", style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            text = "Responds automatically whenever you say \"Hey Aaryo\"",
+                                            text = "Responds automatically whenever you say \"Hello Aaryo\"",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -637,7 +668,7 @@ fun VoiceAssistantScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Privacy Note: Live \"Hey Aaryo\" listening runs strictly in the foreground while this Voice screen is open with a visible live mic indicator.",
+                                    text = "Privacy Note: Live \"Hello Aaryo\" listening runs strictly in the foreground while this Voice screen is open with a visible live mic indicator.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -256,7 +256,7 @@ fun HomeDashboardScreen(
                             )
 
                             Text(
-                                text = "Open Voice Core and say \"Hey Aaryo\" for hands-free control",
+                                text = "Open Voice Core and say \"Hello Aaryo\" for hands-free control",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -355,7 +355,7 @@ fun HomeDashboardScreen(
                         ) {
                             QuickModuleCard(
                                 title = "Voice Control",
-                                subtitle = "\"Hey Aaryo\" Live",
+                                subtitle = "\"Hello Aaryo\" Live",
                                 icon = Icons.Rounded.GraphicEq,
                                 onClick = onOpenVoice,
                                 modifier = Modifier
