@@ -22,84 +22,82 @@ data class GemChatExtendedColors(
     val userBubbleBackground: Color,
     val userBubbleContent: Color,
     val aiBubbleBackground: Color,
-    val aiBubbleBorder: Color
+    val aiBubbleBorder: Color,
+    val hudGlowCyan: Color,
+    val hudElectricBlue: Color,
+    val hudAmber: Color,
+    val hudGlassSurface: Color,
+    val hudGlassBorder: Color,
+    val hudGridLine: Color,
+    val isDark: Boolean
 )
 
 val LocalGemChatExtendedColors = staticCompositionLocalOf {
-    GemChatExtendedColors(
-        statusConnected = StatusConnectedLight,
-        statusConnectedContainer = StatusConnectedContainerLight,
-        statusWarning = StatusWarningLight,
-        statusWarningContainer = StatusWarningContainerLight,
-        userBubbleBackground = CobaltPrimaryLight,
-        userBubbleContent = OnCobaltPrimaryLight,
-        aiBubbleBackground = SurfaceContainerLowestLight,
-        aiBubbleBorder = OutlineVariantLight
-    )
+    DarkExtendedColors
 }
 
 private val LightColorScheme = lightColorScheme(
-    primary = CobaltPrimaryLight,
-    onPrimary = OnCobaltPrimaryLight,
-    primaryContainer = CobaltContainerLight,
-    onPrimaryContainer = OnCobaltContainerLight,
-    secondary = AuroraSecondaryLight,
-    onSecondary = OnAuroraSecondaryLight,
-    secondaryContainer = AuroraContainerLight,
-    onSecondaryContainer = OnAuroraContainerLight,
-    tertiary = IndigoTertiaryLight,
-    onTertiary = OnIndigoTertiaryLight,
-    tertiaryContainer = IndigoContainerLight,
-    onTertiaryContainer = OnIndigoTertiaryContainerLight,
+    primary = HudCyanLight,
+    onPrimary = HudOnCyanLight,
+    primaryContainer = HudCyanContainerLight,
+    onPrimaryContainer = HudOnCyanContainerLight,
+    secondary = HudBlueLight,
+    onSecondary = HudOnBlueLight,
+    secondaryContainer = HudBlueContainerLight,
+    onSecondaryContainer = HudOnBlueContainerLight,
+    tertiary = HudAmberLight,
+    onTertiary = HudOnAmberLight,
+    tertiaryContainer = HudAmberContainerLight,
+    onTertiaryContainer = HudOnAmberContainerLight,
     error = ErrorLight,
     onError = OnErrorLight,
     errorContainer = ErrorContainerLight,
     onErrorContainer = OnErrorContainerLight,
-    background = BackgroundLight,
-    onBackground = OnBackgroundLight,
-    surface = SurfaceLight,
-    onSurface = OnSurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = OnSurfaceVariantLight,
-    surfaceContainerLowest = SurfaceContainerLowestLight,
-    surfaceContainerLow = SurfaceContainerLowLight,
-    surfaceContainer = SurfaceContainerLight,
-    surfaceContainerHigh = SurfaceContainerHighLight,
-    surfaceContainerHighest = SurfaceContainerHighestLight,
-    outline = OutlineLight,
-    outlineVariant = OutlineVariantLight
+    background = HudLightBg,
+    onBackground = HudTextLight,
+    surface = HudLightBg,
+    onSurface = HudTextLight,
+    surfaceVariant = HudLightPanelLow,
+    onSurfaceVariant = HudTextSecondaryLight,
+    surfaceContainerLowest = HudLightPanel,
+    surfaceContainerLow = HudLightPanel,
+    surfaceContainer = HudLightPanelLow,
+    surfaceContainerHigh = HudLightPanelHigh,
+    surfaceContainerHighest = HudLightPanelHighest,
+    outline = HudOutlineLight,
+    outlineVariant = HudOutlineSubtleLight
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = CobaltPrimaryDark,
-    onPrimary = OnCobaltPrimaryDark,
-    primaryContainer = CobaltContainerDark,
-    onPrimaryContainer = OnCobaltContainerDark,
-    secondary = AuroraSecondaryDark,
-    onSecondary = OnAuroraSecondaryDark,
-    secondaryContainer = AuroraContainerDark,
-    onSecondaryContainer = OnAuroraContainerDark,
-    tertiary = IndigoTertiaryDark,
-    onTertiary = OnIndigoTertiaryDark,
-    tertiaryContainer = IndigoContainerDark,
-    onTertiaryContainer = OnIndigoTertiaryContainerDark,
+    primary = HudCyanPrimary,
+    onPrimary = HudOnCyanPrimary,
+    primaryContainer = HudCyanContainer,
+    onPrimaryContainer = HudOnCyanContainer,
+    secondary = HudElectricBlue,
+    onSecondary = HudOnElectricBlue,
+    secondaryContainer = HudElectricBlueContainer,
+    onSecondaryContainer = HudOnElectricBlueContainer,
+    tertiary = HudAmberAccent,
+    onTertiary = HudOnAmberAccent,
+    tertiaryContainer = HudAmberContainer,
+    onTertiaryContainer = HudOnAmberContainer,
     error = ErrorDark,
     onError = OnErrorDark,
     errorContainer = ErrorContainerDark,
     onErrorContainer = OnErrorContainerDark,
-    background = BackgroundDark,
-    onBackground = OnBackgroundDark,
-    surface = SurfaceDark,
-    onSurface = OnSurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = OnSurfaceVariantDark,
-    surfaceContainerLowest = SurfaceContainerLowestDark,
-    surfaceContainerLow = SurfaceContainerLowDark,
-    surfaceContainer = SurfaceContainerDark,
-    surfaceContainerHigh = SurfaceContainerHighDark,
-    surfaceContainerHighest = SurfaceContainerHighestDark,
-    outline = OutlineDark,
-    outlineVariant = OutlineVariantDark
+    background = HudVoidDark,
+    onBackground = HudTextPrimary,
+    surface = HudVoidDark,
+    onSurface = HudTextPrimary,
+    surfaceVariant = HudPanelElevatedDark,
+    onSurfaceVariant = HudTextSecondary,
+    surfaceContainerLowest = HudVoidDark,
+    surfaceContainerLow = HudPanelDark,
+    surfaceContainer = HudPanelElevatedDark,
+    surfaceContainerHigh = HudPanelHighDark,
+    surfaceContainerHighest = HudPanelHighestDark,
+    outline = HudOutlineDark,
+    outlineVariant = HudOutlineSubtleDark
 )
 
 private val LightExtendedColors = GemChatExtendedColors(
@@ -107,10 +105,17 @@ private val LightExtendedColors = GemChatExtendedColors(
     statusConnectedContainer = StatusConnectedContainerLight,
     statusWarning = StatusWarningLight,
     statusWarningContainer = StatusWarningContainerLight,
-    userBubbleBackground = CobaltPrimaryLight,
-    userBubbleContent = OnCobaltPrimaryLight,
-    aiBubbleBackground = SurfaceContainerLowestLight,
-    aiBubbleBorder = OutlineVariantLight
+    userBubbleBackground = HudCyanLight,
+    userBubbleContent = HudOnCyanLight,
+    aiBubbleBackground = HudLightPanel,
+    aiBubbleBorder = HudOutlineLight,
+    hudGlowCyan = HudCyanLight,
+    hudElectricBlue = HudBlueLight,
+    hudAmber = HudAmberLight,
+    hudGlassSurface = Color(0xE8FFFFFF),
+    hudGlassBorder = Color(0x66007799),
+    hudGridLine = Color(0x14007799),
+    isDark = false
 )
 
 private val DarkExtendedColors = GemChatExtendedColors(
@@ -118,15 +123,22 @@ private val DarkExtendedColors = GemChatExtendedColors(
     statusConnectedContainer = StatusConnectedContainerDark,
     statusWarning = StatusWarningDark,
     statusWarningContainer = StatusWarningContainerDark,
-    userBubbleBackground = CobaltContainerDark,
-    userBubbleContent = OnCobaltContainerDark,
-    aiBubbleBackground = SurfaceContainerLowDark,
-    aiBubbleBorder = OutlineVariantDark
+    userBubbleBackground = Color(0xFF0A3A52),
+    userBubbleContent = HudTextPrimary,
+    aiBubbleBackground = Color(0xD907131D),
+    aiBubbleBorder = Color(0x5555E6FF),
+    hudGlowCyan = HudCyanPrimary,
+    hudElectricBlue = HudElectricBlue,
+    hudAmber = HudAmberAccent,
+    hudGlassSurface = Color(0xCC07131D),
+    hudGlassBorder = Color(0x4D55E6FF),
+    hudGridLine = Color(0x1455E6FF),
+    isDark = true
 )
 
 @Composable
 fun GemChatTheme(
-    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    themeMode: AppThemeMode = AppThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
     val useDarkTheme = when (themeMode) {

@@ -3,13 +3,60 @@ package com.example.core.config
 import com.example.core.constants.AppConstants
 
 enum class AppThemeMode(val storageKey: String) {
-    SYSTEM("system"),
+    DARK("dark"),
     LIGHT("light"),
-    DARK("dark");
+    SYSTEM("system");
 
     companion object {
         fun fromStorageKey(value: String?): AppThemeMode =
-            entries.firstOrNull { it.storageKey == value } ?: SYSTEM
+            entries.firstOrNull { it.storageKey == value } ?: DARK
+    }
+}
+
+enum class AssistantLanguage(
+    val storageKey: String,
+    val displayName: String,
+    val localeTag: String
+) {
+    BILINGUAL("bilingual", "English + Hindi", "en-IN"),
+    ENGLISH("en", "English", "en-US"),
+    HINDI("hi", "हिन्दी (Hindi)", "hi-IN");
+
+    companion object {
+        fun fromStorageKey(value: String?): AssistantLanguage =
+            entries.firstOrNull { it.storageKey == value } ?: BILINGUAL
+    }
+}
+
+enum class AiPersonalityMode(
+    val storageKey: String,
+    val displayName: String,
+    val subtitle: String
+) {
+    JARVIS(
+        storageKey = "jarvis",
+        displayName = "Aaryo Protocol (J.A.R.V.I.S.)",
+        subtitle = "Calm, intelligent, respectful futuristic personal AI"
+    ),
+    EXECUTIVE(
+        storageKey = "executive",
+        displayName = "Executive Briefing",
+        subtitle = "Ultra-concise, structured, action-first answers"
+    ),
+    ARCHITECT(
+        storageKey = "architect",
+        displayName = "Systems Architect",
+        subtitle = "Deep engineering precision, code clarity, and trade-offs"
+    ),
+    MENTOR(
+        storageKey = "mentor",
+        displayName = "Patient Mentor",
+        subtitle = "Step-by-step explanations with clear examples"
+    );
+
+    companion object {
+        fun fromStorageKey(value: String?): AiPersonalityMode =
+            entries.firstOrNull { it.storageKey == value } ?: JARVIS
     }
 }
 
@@ -76,9 +123,14 @@ object AppConfig {
 }
 
 data class UserSettings(
-    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
     val selectedModelId: String = AppConstants.DEFAULT_MODEL_ID,
-    val customProxyBaseUrl: String = ""
+    val customProxyBaseUrl: String = "",
+    val language: AssistantLanguage = AssistantLanguage.BILINGUAL,
+    val speechSpeed: Float = 1.0f,
+    val autoSpeakReplies: Boolean = true,
+    val soundEffectsEnabled: Boolean = true,
+    val personalityMode: AiPersonalityMode = AiPersonalityMode.JARVIS
 ) {
     val effectiveBaseUrl: String
         get() = customProxyBaseUrl.takeIf { it.isNotBlank() }?.let { url ->

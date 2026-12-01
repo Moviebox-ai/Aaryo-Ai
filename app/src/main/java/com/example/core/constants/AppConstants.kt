@@ -3,6 +3,7 @@ package com.example.core.constants
 object AppConstants {
     const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/"
     const val GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/apikey"
+    const val GOOGLE_WEB_SEARCH_BASE = "https://www.google.com/search?q="
 
     const val API_KEY_HEADER = "x-goog-api-key"
     const val DEFAULT_MODEL_ID = "gemini-flash-latest"
@@ -18,11 +19,18 @@ object AppConstants {
     const val KEYSTORE_KEY_ALIAS = "gemchat_gemini_api_key_aes256"
 
     const val DATASTORE_NAME = "gemchat_app_settings"
+    const val CHAT_HISTORY_FILE = "aaryo_chat_history.json"
+    const val NOTES_FILE = "aaryo_local_notes.json"
+    const val REMINDERS_FILE = "aaryo_local_reminders.json"
+
     const val MAX_HISTORY_MESSAGES = 40
     const val MIN_API_KEY_LENGTH = 20
 
     // Navigation Route IDs
+    const val ROUTE_HOME = "home_dashboard"
     const val ROUTE_CHAT = "chat"
+    const val ROUTE_VOICE = "voice_assistant"
+    const val ROUTE_TOOLS = "command_center"
     const val ROUTE_API_KEY_SETTINGS = "api_key_settings"
     const val ROUTE_APP_SETTINGS = "app_settings"
 }

@@ -1,6 +1,6 @@
 {
-  "name": "GemChat",
-  "description": "A modern Android AI Chat application powered by the Google Gemini API with secure Keystore-backed API key management and Material 3 design.",
+  "name": "Aaryo AI",
+  "description": "Aaryo AI is a futuristic J.A.R.V.I.S.-inspired personal AI assistant for Android powered by Google Gemini API with an animated AI Core, Hindi & English voice interaction, AI Command Center, and encrypted Keystore credentials.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
