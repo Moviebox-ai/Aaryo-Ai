@@ -1,0 +1,6 @@
+{
+  "name": "GemChat",
+  "description": "A modern Android AI Chat application powered by the Google Gemini API with secure Keystore-backed API key management and Material 3 design.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
