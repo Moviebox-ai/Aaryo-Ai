@@ -11,6 +11,7 @@ import com.example.data.local.AuthSessionState
 import com.example.data.local.AuthSessionStore
 import com.example.data.local.ChatHistoryDataSource
 import com.example.data.local.ChatSessionRecord
+import com.example.data.repository.MemoryRepository
 import com.example.database.DailyUsageEntity
 import com.example.database.NotificationEntryEntity
 import com.example.database.UsageStatsRepository
@@ -31,7 +32,8 @@ data class HomeDashboardUiState(
     val recentSessions: List<ChatSessionRecord> = emptyList(),
     val todayUsage: DailyUsageEntity = DailyUsageEntity(dateKey = ""),
     val notifications: List<NotificationEntryEntity> = emptyList(),
-    val unreadNotifications: Int = 0
+    val unreadNotifications: Int = 0,
+    val activeMemoryCount: Int = 0
 ) {
     val activeModelName: String
         get() = AppConfig.modelById(settings.selectedModelId).displayName
@@ -43,7 +45,8 @@ class HomeViewModel(
     private val apiKeyRepository: ApiKeyRepository,
     private val chatHistoryDataSource: ChatHistoryDataSource,
     private val usageStatsRepository: UsageStatsRepository,
-    private val connectivityMonitor: NetworkConnectivityMonitor
+    private val connectivityMonitor: NetworkConnectivityMonitor,
+    private val memoryRepository: MemoryRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeDashboardUiState())
@@ -77,7 +80,9 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             chatHistoryDataSource.sessions.collect { sessions ->
-                _uiState.update { it.copy(recentSessions = sessions.take(4)) }
+                _uiState.update { state ->
+                    state.copy(recentSessions = sessions.filterNot { it.isArchived }.take(4))
+                }
             }
         }
         viewModelScope.launch {
@@ -95,6 +100,13 @@ class HomeViewModel(
         viewModelScope.launch {
             usageStatsRepository.observeUnreadCount().collect { count ->
                 _uiState.update { it.copy(unreadNotifications = count) }
+            }
+        }
+        memoryRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeMemories().collect { entries ->
+                    _uiState.update { it.copy(activeMemoryCount = entries.count { mem -> mem.isEnabled }) }
+                }
             }
         }
     }
@@ -127,7 +139,8 @@ class HomeViewModel(
             apiKeyRepository: ApiKeyRepository,
             chatHistoryDataSource: ChatHistoryDataSource,
             usageStatsRepository: UsageStatsRepository,
-            connectivityMonitor: NetworkConnectivityMonitor
+            connectivityMonitor: NetworkConnectivityMonitor,
+            memoryRepository: MemoryRepository? = null
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -137,7 +150,8 @@ class HomeViewModel(
                     apiKeyRepository = apiKeyRepository,
                     chatHistoryDataSource = chatHistoryDataSource,
                     usageStatsRepository = usageStatsRepository,
-                    connectivityMonitor = connectivityMonitor
+                    connectivityMonitor = connectivityMonitor,
+                    memoryRepository = memoryRepository
                 ) as T
             }
         }

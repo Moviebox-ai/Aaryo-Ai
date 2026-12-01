@@ -5,9 +5,11 @@ import com.example.core.config.GeminiModelOption
 import com.example.core.error.AppError
 import com.example.core.error.ErrorHandler
 import com.example.core.network.NetworkConnectivityMonitor
+import com.example.core.future.MessageAttachment
 import com.example.data.remote.dto.GeminiContentDto
 import com.example.data.remote.dto.GeminiGenerateContentRequest
 import com.example.data.remote.dto.GeminiGenerationConfigDto
+import com.example.data.remote.dto.GeminiInlineDataDto
 import com.example.data.remote.dto.GeminiModelInfoResponse
 import com.example.data.remote.dto.GeminiPartDto
 import com.example.domain.model.ChatMessage
@@ -40,9 +42,44 @@ class GeminiRemoteDataSource(
         val endpointUrl = "${normalizedBase}v1beta/models/$cleanModelId:generateContent"
 
         val contents = history.map { message ->
+            val parts = buildList {
+                if (message.content.isNotBlank()) {
+                    add(GeminiPartDto(text = message.content))
+                }
+                message.attachments.forEach { attachment ->
+                    when (attachment) {
+                        is MessageAttachment.Image -> {
+                            val b64 = attachment.base64Data
+                            if (!b64.isNullOrBlank()) {
+                                add(
+                                    GeminiPartDto(
+                                        inlineData = GeminiInlineDataDto(
+                                            mimeType = attachment.mimeType,
+                                            data = b64
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                        is MessageAttachment.FileDocument -> {
+                            val docText = attachment.textPreview?.takeIf { it.isNotBlank() }
+                                ?: "[Attached file: ${attachment.displayName}]"
+                            add(
+                                GeminiPartDto(
+                                    text = "Attached Document (${attachment.displayName}):\n$docText"
+                                )
+                            )
+                        }
+                        is MessageAttachment.AudioClip -> Unit
+                    }
+                }
+                if (isEmpty()) {
+                    add(GeminiPartDto(text = "Analyze the attached content."))
+                }
+            }
             GeminiContentDto(
                 role = message.role.apiRole,
-                parts = listOf(GeminiPartDto(text = message.content))
+                parts = parts
             )
         }
 

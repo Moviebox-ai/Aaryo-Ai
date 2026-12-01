@@ -35,19 +35,27 @@ class SpeechRecognizerController(
     fun startListening(
         language: AssistantLanguage,
         onFinalResult: (String) -> Unit,
-        onError: (String) -> Unit
+        onError: (errorCode: Int, message: String) -> Unit,
+        onPartialResult: (String) -> Unit = {}
     ) {
         mainHandler.post {
             if (!isRecognitionAvailable()) {
-                onError("Speech recognition service is not available on this device.")
+                onError(
+                    SpeechRecognizer.ERROR_CLIENT,
+                    "Speech recognition service is not available on this device."
+                )
                 return@post
             }
 
             try {
-                recognizer?.destroy()
+                runCatching {
+                    recognizer?.cancel()
+                    recognizer?.destroy()
+                }
                 val instance = SpeechRecognizer.createSpeechRecognizer(appContext)
                 recognizer = instance
 
+                var delivered = false
                 instance.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         _state.value = SpeechRecognitionState(isListening = true)
@@ -58,7 +66,6 @@ class SpeechRecognizerController(
                     }
 
                     override fun onRmsChanged(rmsdB: Float) {
-                        // Normalize typical Android speech RMS range (-2 dB .. 10 dB) into 0f..1f
                         val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                         _state.value = _state.value.copy(rmsNormalized = normalized)
                     }
@@ -70,30 +77,34 @@ class SpeechRecognizerController(
                     }
 
                     override fun onError(error: Int) {
+                        if (delivered) return
+                        delivered = true
                         _state.value = SpeechRecognitionState(isListening = false)
                         val message = when (error) {
                             SpeechRecognizer.ERROR_AUDIO -> "Audio recording error. Check microphone availability."
-                            SpeechRecognizer.ERROR_CLIENT -> "Voice recognition stopped."
+                            SpeechRecognizer.ERROR_CLIENT -> "Voice recognition paused."
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
                             SpeechRecognizer.ERROR_NETWORK,
                             SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network error during speech recognition."
-                            SpeechRecognizer.ERROR_NO_MATCH -> "Could not recognize speech clearly. Please try again."
-                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer is busy. Wait a moment and retry."
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Listening for 'Hey Aaryo'..."
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer is resetting..."
                             SpeechRecognizer.ERROR_SERVER -> "Speech recognition server unavailable."
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap the AI Core and speak."
-                            else -> "Speech recognition failed (code $error)."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Standing by for 'Hey Aaryo'..."
+                            else -> "Speech recognition error (code $error)."
                         }
-                        onError(message)
+                        onError(error, message)
                     }
 
                     override fun onResults(results: Bundle?) {
+                        if (delivered) return
+                        delivered = true
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val transcript = matches?.firstOrNull()?.trim().orEmpty()
                         _state.value = SpeechRecognitionState(isListening = false)
                         if (transcript.isNotEmpty()) {
                             onFinalResult(transcript)
                         } else {
-                            onError("No speech detected. Please try again.")
+                            onError(SpeechRecognizer.ERROR_NO_MATCH, "No speech detected.")
                         }
                     }
 
@@ -104,6 +115,7 @@ class SpeechRecognizerController(
                             .orEmpty()
                         if (partial.isNotBlank()) {
                             _state.value = _state.value.copy(partialTranscript = partial)
+                            onPartialResult(partial)
                         }
                     }
 
@@ -118,13 +130,18 @@ class SpeechRecognizerController(
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
                 }
 
                 _state.value = SpeechRecognitionState(isListening = true)
                 instance.startListening(intent)
             } catch (e: Exception) {
                 _state.value = SpeechRecognitionState(isListening = false)
-                onError("Unable to start microphone: ${e.message ?: "unknown error"}")
+                onError(
+                    SpeechRecognizer.ERROR_CLIENT,
+                    "Unable to start microphone: ${e.message ?: "unknown error"}"
+                )
             }
         }
     }
@@ -138,7 +155,11 @@ class SpeechRecognizerController(
 
     fun cancel() {
         mainHandler.post {
-            runCatching { recognizer?.cancel() }
+            runCatching {
+                recognizer?.cancel()
+                recognizer?.destroy()
+            }
+            recognizer = null
             _state.value = SpeechRecognitionState(isListening = false, rmsNormalized = 0f)
         }
     }

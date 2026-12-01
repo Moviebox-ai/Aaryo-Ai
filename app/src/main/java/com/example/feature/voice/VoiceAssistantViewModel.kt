@@ -1,8 +1,10 @@
 package com.example.feature.voice
 
+import android.speech.SpeechRecognizer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AaryoPersonality
 import com.example.core.config.AssistantLanguage
 import com.example.core.config.UserSettings
 import com.example.core.error.AppError
@@ -23,6 +25,7 @@ import com.example.voice.SpeechRecognizerController
 import com.example.voice.TextToSpeechController
 import com.example.voice.VoiceTaskExecutor
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +35,7 @@ import java.util.UUID
 
 enum class VoiceSessionPhase {
     IDLE,
+    STANDBY,
     LISTENING,
     PROCESSING,
     SPEAKING,
@@ -50,13 +54,17 @@ data class VoiceInteractionEntry(
 data class VoiceAssistantUiState(
     val phase: VoiceSessionPhase = VoiceSessionPhase.IDLE,
     val isSpeechAvailable: Boolean = true,
+    val hasMicPermission: Boolean = false,
+    val isMicMuted: Boolean = false,
+    val wakeWordDetected: Boolean = false,
+    val awaitingFollowUpCommand: Boolean = false,
     val isOnline: Boolean = true,
     val settings: UserSettings = UserSettings(),
     val audioLevel: Float = 0f,
     val partialTranscript: String = "",
     val commandInput: String = "",
     val lastTranscript: String = "",
-    val lastReply: String = "Tap the Neural Core and say a command—e.g. 'Open YouTube', 'Save note...', 'Remind me...', 'Battery status', or any AI question.",
+    val lastReply: String = "Live 'Hey Aaryo' mode is ready. Just say \"Hey Aaryo\" followed by any command or question—no tap needed.",
     val lastActionBadge: String? = null,
     val lastActionSucceeded: Boolean = true,
     val errorText: String? = null,
@@ -84,11 +92,20 @@ class VoiceAssistantViewModel(
     val uiState: StateFlow<VoiceAssistantUiState> = _uiState.asStateFlow()
 
     private var activeQueryJob: Job? = null
+    private var restartLoopJob: Job? = null
+    private var isScreenVisible: Boolean = false
+    private var wasSpeaking: Boolean = false
+    private var consecutiveBusyCount: Int = 0
 
     init {
         viewModelScope.launch {
             settingsRepository.userSettings.collect { settings ->
                 _uiState.update { it.copy(settings = settings) }
+                if (isScreenVisible && _uiState.value.hasMicPermission && !settings.handsFreeWakeWordEnabled) {
+                    if (_uiState.value.phase == VoiceSessionPhase.STANDBY) {
+                        pauseLiveMic()
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -118,6 +135,8 @@ class VoiceAssistantViewModel(
         }
         viewModelScope.launch {
             ttsController.isSpeaking.collect { speaking ->
+                val finishedSpeaking = wasSpeaking && !speaking
+                wasSpeaking = speaking
                 _uiState.update { current ->
                     val nextPhase = when {
                         speaking -> VoiceSessionPhase.SPEAKING
@@ -126,43 +145,112 @@ class VoiceAssistantViewModel(
                     }
                     current.copy(phase = nextPhase)
                 }
+                if (finishedSpeaking) {
+                    scheduleNextHandsFreeCycle(delayMs = 350L)
+                }
             }
+        }
+    }
+
+    /**
+     * Connects live foreground microphone loop to the Voice screen lifecycle so mic is
+     * strictly active while the user is visibly in a session (Google Play & privacy compliant).
+     */
+    fun onScreenVisibilityChanged(visible: Boolean, hasMicPermission: Boolean) {
+        isScreenVisible = visible
+        _uiState.update { it.copy(hasMicPermission = hasMicPermission) }
+        if (!visible) {
+            restartLoopJob?.cancel()
+            speechController.cancel()
+            _uiState.update { current ->
+                val nextPhase = if (current.phase == VoiceSessionPhase.STANDBY || current.phase == VoiceSessionPhase.LISTENING) {
+                    VoiceSessionPhase.IDLE
+                } else {
+                    current.phase
+                }
+                current.copy(phase = nextPhase, wakeWordDetected = false, partialTranscript = "")
+            }
+            return
+        }
+
+        if (hasMicPermission &&
+            !_uiState.value.isMicMuted &&
+            _uiState.value.settings.handsFreeWakeWordEnabled &&
+            _uiState.value.isSpeechAvailable &&
+            _uiState.value.phase == VoiceSessionPhase.IDLE
+        ) {
+            startStandbyListening(clearFollowUp = true)
+        }
+    }
+
+    fun onMicPermissionResult(granted: Boolean) {
+        _uiState.update { it.copy(hasMicPermission = granted, errorText = null) }
+        if (granted && _uiState.value.isSpeechAvailable) {
+            _uiState.update { it.copy(isMicMuted = false) }
+            startStandbyListening(clearFollowUp = true)
+        }
+    }
+
+    fun toggleLiveMic() {
+        val current = _uiState.value
+        when (current.phase) {
+            VoiceSessionPhase.SPEAKING -> {
+                // Barge-in like Gemini Live: interrupt reply and listen immediately
+                ttsController.stop()
+                startActiveCommandListening()
+            }
+            VoiceSessionPhase.STANDBY, VoiceSessionPhase.LISTENING -> {
+                pauseLiveMic()
+            }
+            VoiceSessionPhase.PROCESSING -> Unit
+            VoiceSessionPhase.IDLE, VoiceSessionPhase.ERROR -> {
+                _uiState.update { it.copy(isMicMuted = false, errorText = null) }
+                if (current.settings.handsFreeWakeWordEnabled) {
+                    startStandbyListening(clearFollowUp = true)
+                } else {
+                    startActiveCommandListening()
+                }
+            }
+        }
+    }
+
+    fun pauseLiveMic() {
+        restartLoopJob?.cancel()
+        speechController.cancel()
+        ttsController.stop()
+        _uiState.update {
+            it.copy(
+                phase = VoiceSessionPhase.IDLE,
+                isMicMuted = true,
+                wakeWordDetected = false,
+                awaitingFollowUpCommand = false,
+                partialTranscript = ""
+            )
+        }
+    }
+
+    fun resumeLiveMic() {
+        _uiState.update { it.copy(isMicMuted = false, errorText = null) }
+        if (_uiState.value.settings.handsFreeWakeWordEnabled) {
+            startStandbyListening(clearFollowUp = true)
+        } else {
+            startActiveCommandListening()
         }
     }
 
     fun startListening() {
-        ttsController.stop()
-        val settings = _uiState.value.settings
-        soundEffectsPlayer.playActivateChime(settings.soundEffectsEnabled)
-        _uiState.update {
-            it.copy(
-                phase = VoiceSessionPhase.LISTENING,
-                errorText = null,
-                partialTranscript = ""
-            )
-        }
-        speechController.startListening(
-            language = settings.language,
-            onFinalResult = { transcript ->
-                executeVoiceCommand(transcript)
-            },
-            onError = { message ->
-                _uiState.update {
-                    it.copy(
-                        phase = VoiceSessionPhase.ERROR,
-                        errorText = message
-                    )
-                }
-            }
-        )
+        startActiveCommandListening()
     }
 
     fun cancelListening() {
+        restartLoopJob?.cancel()
         speechController.cancel()
         activeQueryJob?.cancel()
         _uiState.update {
             it.copy(
                 phase = VoiceSessionPhase.IDLE,
+                wakeWordDetected = false,
+                awaitingFollowUpCommand = false,
                 partialTranscript = ""
             )
         }
@@ -171,6 +259,219 @@ class VoiceAssistantViewModel(
     fun stopSpeaking() {
         ttsController.stop()
         _uiState.update { it.copy(phase = VoiceSessionPhase.IDLE) }
+        scheduleNextHandsFreeCycle(delayMs = 300L)
+    }
+
+    private fun startStandbyListening(clearFollowUp: Boolean) {
+        if (!_uiState.value.isSpeechAvailable) return
+        restartLoopJob?.cancel()
+        val settings = _uiState.value.settings
+        _uiState.update {
+            it.copy(
+                phase = if (!clearFollowUp && it.awaitingFollowUpCommand) VoiceSessionPhase.LISTENING else VoiceSessionPhase.STANDBY,
+                awaitingFollowUpCommand = if (clearFollowUp) false else it.awaitingFollowUpCommand,
+                wakeWordDetected = false,
+                errorText = null,
+                partialTranscript = ""
+            )
+        }
+        launchRecognizerSession(settings.language)
+    }
+
+    private fun startActiveCommandListening() {
+        if (!_uiState.value.isSpeechAvailable) return
+        restartLoopJob?.cancel()
+        ttsController.stop()
+        val settings = _uiState.value.settings
+        soundEffectsPlayer.playActivateChime(settings.soundEffectsEnabled)
+        _uiState.update {
+            it.copy(
+                phase = VoiceSessionPhase.LISTENING,
+                isMicMuted = false,
+                awaitingFollowUpCommand = true,
+                wakeWordDetected = true,
+                errorText = null,
+                partialTranscript = ""
+            )
+        }
+        launchRecognizerSession(settings.language)
+    }
+
+    private fun launchRecognizerSession(language: AssistantLanguage) {
+        speechController.startListening(
+            language = language,
+            onPartialResult = { partial ->
+                if (_uiState.value.phase == VoiceSessionPhase.STANDBY &&
+                    AaryoPersonality.containsWakeWord(partial)
+                ) {
+                    _uiState.update {
+                        it.copy(
+                            phase = VoiceSessionPhase.LISTENING,
+                            wakeWordDetected = true
+                        )
+                    }
+                }
+            },
+            onFinalResult = { transcript ->
+                consecutiveBusyCount = 0
+                handleRecognizedTranscript(transcript)
+            },
+            onError = { errorCode, message ->
+                handleRecognizerError(errorCode, message)
+            }
+        )
+    }
+
+    /**
+     * Handles final STT speech results in both "Hey Aaryo" Standby and Active Follow-Up modes.
+     */
+    fun handleRecognizedTranscript(transcript: String) {
+        val clean = transcript.trim()
+        if (clean.isEmpty()) {
+            scheduleNextHandsFreeCycle(delayMs = 300L)
+            return
+        }
+
+        val current = _uiState.value
+        val directWakeEnabled = current.settings.handsFreeWakeWordEnabled
+        val hasWakeWord = AaryoPersonality.containsWakeWord(clean)
+
+        if (!current.awaitingFollowUpCommand && directWakeEnabled) {
+            if (!hasWakeWord) {
+                _uiState.update {
+                    it.copy(
+                        wakeWordDetected = false,
+                        partialTranscript = ""
+                    )
+                }
+                scheduleNextHandsFreeCycle(delayMs = 300L)
+                return
+            }
+
+            val trailingCommand = AaryoPersonality.stripWakeWord(clean)
+            if (trailingCommand.isBlank() || AaryoPersonality.isHelloAaryoGreeting(clean)) {
+                soundEffectsPlayer.playActivateChime(current.settings.soundEffectsEnabled)
+                val greetingReply = "Yes, I'm listening."
+                _uiState.update {
+                    it.copy(
+                        awaitingFollowUpCommand = true,
+                        wakeWordDetected = true,
+                        lastTranscript = clean,
+                        lastReply = greetingReply,
+                        lastActionBadge = "Wake Word Active",
+                        lastActionSucceeded = true,
+                        partialTranscript = "",
+                        errorText = null
+                    )
+                }
+                speakIfEnabled(greetingReply, keepFollowUpOpen = true)
+                return
+            }
+
+            soundEffectsPlayer.playActivateChime(current.settings.soundEffectsEnabled)
+            _uiState.update { it.copy(awaitingFollowUpCommand = false, wakeWordDetected = true) }
+            executeVoiceCommand(trailingCommand)
+            return
+        }
+
+        val effectiveCommand = if (hasWakeWord) {
+            AaryoPersonality.stripWakeWord(clean).ifBlank { clean }
+        } else {
+            clean
+        }
+        _uiState.update { it.copy(awaitingFollowUpCommand = false, wakeWordDetected = true) }
+        executeVoiceCommand(effectiveCommand)
+    }
+
+    private fun handleRecognizerError(errorCode: Int, message: String) {
+        val current = _uiState.value
+        val canLoop = isScreenVisible &&
+            current.hasMicPermission &&
+            !current.isMicMuted &&
+            current.isSpeechAvailable &&
+            current.settings.handsFreeWakeWordEnabled
+
+        when (errorCode) {
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                consecutiveBusyCount = 0
+                if (canLoop) {
+                    _uiState.update { it.copy(awaitingFollowUpCommand = false, wakeWordDetected = false) }
+                    scheduleNextHandsFreeCycle(delayMs = 350L)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            phase = if (current.awaitingFollowUpCommand) VoiceSessionPhase.ERROR else VoiceSessionPhase.IDLE,
+                            awaitingFollowUpCommand = false,
+                            errorText = if (current.awaitingFollowUpCommand) message else null
+                        )
+                    }
+                }
+            }
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                consecutiveBusyCount += 1
+                if (canLoop && consecutiveBusyCount <= 4) {
+                    scheduleNextHandsFreeCycle(delayMs = 800L * consecutiveBusyCount)
+                } else {
+                    _uiState.update {
+                        it.copy(phase = VoiceSessionPhase.ERROR, errorText = message)
+                    }
+                }
+            }
+            SpeechRecognizer.ERROR_NETWORK,
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
+                consecutiveBusyCount += 1
+                if (canLoop && consecutiveBusyCount <= 2) {
+                    scheduleNextHandsFreeCycle(delayMs = 1500L)
+                } else {
+                    _uiState.update {
+                        it.copy(phase = VoiceSessionPhase.ERROR, errorText = message)
+                    }
+                }
+            }
+            SpeechRecognizer.ERROR_CLIENT -> {
+                if (current.phase == VoiceSessionPhase.STANDBY || current.phase == VoiceSessionPhase.LISTENING) {
+                    _uiState.update { it.copy(phase = VoiceSessionPhase.IDLE) }
+                }
+            }
+            else -> {
+                _uiState.update {
+                    it.copy(
+                        phase = VoiceSessionPhase.ERROR,
+                        awaitingFollowUpCommand = false,
+                        errorText = message
+                    )
+                }
+            }
+        }
+    }
+
+    private fun scheduleNextHandsFreeCycle(delayMs: Long) {
+        val current = _uiState.value
+        if (!isScreenVisible ||
+            !current.hasMicPermission ||
+            current.isMicMuted ||
+            !current.settings.handsFreeWakeWordEnabled ||
+            !current.isSpeechAvailable ||
+            current.phase == VoiceSessionPhase.PROCESSING ||
+            current.phase == VoiceSessionPhase.SPEAKING
+        ) {
+            return
+        }
+        restartLoopJob?.cancel()
+        restartLoopJob = viewModelScope.launch {
+            delay(delayMs)
+            val latest = _uiState.value
+            if (isScreenVisible &&
+                latest.hasMicPermission &&
+                !latest.isMicMuted &&
+                latest.settings.handsFreeWakeWordEnabled &&
+                latest.phase != VoiceSessionPhase.PROCESSING &&
+                latest.phase != VoiceSessionPhase.SPEAKING
+            ) {
+                startStandbyListening(clearFollowUp = !latest.awaitingFollowUpCommand)
+            }
+        }
     }
 
     fun onCommandInputChanged(text: String) {
@@ -191,11 +492,15 @@ class VoiceAssistantViewModel(
             return
         }
 
+        restartLoopJob?.cancel()
+        speechController.stopListening()
         _uiState.update {
             it.copy(
                 phase = VoiceSessionPhase.PROCESSING,
                 lastTranscript = clean,
                 partialTranscript = "",
+                wakeWordDetected = false,
+                awaitingFollowUpCommand = false,
                 errorText = null
             )
         }
@@ -214,7 +519,7 @@ class VoiceAssistantViewModel(
                     actionTitle = localExecution.actionTitle,
                     actionSucceeded = localExecution.succeeded
                 )
-                speakIfEnabled(localExecution.spokenReply)
+                speakIfEnabled(localExecution.spokenReply, keepFollowUpOpen = false)
                 runCatching { usageStatsRepository.recordVoiceCommand() }
                 return@launch
             }
@@ -247,14 +552,14 @@ class VoiceAssistantViewModel(
                         actionTitle = outcome.actionTitle,
                         actionSucceeded = outcome.succeeded
                     )
-                    speakIfEnabled(outcome.spokenReply)
+                    speakIfEnabled(outcome.spokenReply, keepFollowUpOpen = false)
                 }
                 is GeminiResult.Failure -> {
                     val friendly = when (result.error) {
                         is AppError.MissingApiKey ->
-                            "Local device tasks (notes, reminders, math, telemetry, opening apps) work offline anytime. Add your Gemini API key in Settings for conversational AI replies."
+                            "Local phone controls work offline anytime. Add your Gemini API key in Settings for AI replies."
                         is AppError.NoInternet ->
-                            "No internet connection detected. Offline voice tasks still work—reconnect for Gemini AI replies."
+                            "No internet connection detected. Offline phone controls still work—reconnect for Gemini AI replies."
                         else -> ErrorHandler.safeDetail(result.error.technicalDetail)
                             ?: "Unable to reach Gemini right now. Please try again."
                     }
@@ -266,6 +571,7 @@ class VoiceAssistantViewModel(
                             errorText = friendly
                         )
                     }
+                    scheduleNextHandsFreeCycle(delayMs = 1500L)
                 }
             }
         }
@@ -301,6 +607,18 @@ class VoiceAssistantViewModel(
         }
     }
 
+    fun setHandsFreeWakeWord(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setHandsFreeWakeWordEnabled(enabled)
+            if (!enabled) {
+                pauseLiveMic()
+            } else if (isScreenVisible && _uiState.value.hasMicPermission) {
+                _uiState.update { it.copy(isMicMuted = false) }
+                startStandbyListening(clearFollowUp = true)
+            }
+        }
+    }
+
     private fun recordInteraction(
         transcript: String,
         reply: String,
@@ -325,7 +643,7 @@ class VoiceAssistantViewModel(
         }
     }
 
-    private fun speakIfEnabled(text: String) {
+    private fun speakIfEnabled(text: String, keepFollowUpOpen: Boolean) {
         val settings = _uiState.value.settings
         if (settings.autoSpeakReplies) {
             ttsController.speak(
@@ -334,12 +652,19 @@ class VoiceAssistantViewModel(
                 speechSpeed = settings.speechSpeed
             )
         } else {
-            _uiState.update { it.copy(phase = VoiceSessionPhase.IDLE) }
+            _uiState.update {
+                it.copy(
+                    phase = if (keepFollowUpOpen) VoiceSessionPhase.LISTENING else VoiceSessionPhase.IDLE,
+                    awaitingFollowUpCommand = keepFollowUpOpen
+                )
+            }
+            scheduleNextHandsFreeCycle(delayMs = 250L)
         }
     }
 
     override fun onCleared() {
         super.onCleared()
+        restartLoopJob?.cancel()
         speechController.destroy()
         ttsController.stop()
     }

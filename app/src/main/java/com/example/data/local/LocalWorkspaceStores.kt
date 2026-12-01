@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import com.example.core.constants.AppConstants
+import com.example.core.future.MessageAttachment
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageRole
 import com.example.domain.model.MessageStatus
@@ -17,13 +18,23 @@ import java.util.UUID
 // --- Persistent Conversation History ---
 
 @JsonClass(generateAdapter = true)
+data class PersistedAttachmentDto(
+    val kind: String,
+    val uriString: String,
+    val mimeType: String,
+    val displayName: String? = null,
+    val textPreview: String? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class PersistedMessageDto(
     val id: String,
     val role: String,
     val content: String,
     val timestampMillis: Long,
     val modelId: String? = null,
-    val status: String = MessageStatus.SENT.name
+    val status: String = MessageStatus.SENT.name,
+    val attachments: List<PersistedAttachmentDto> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -31,7 +42,10 @@ data class ChatSessionRecord(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "New Session",
     val updatedAtMillis: Long = System.currentTimeMillis(),
-    val messages: List<PersistedMessageDto> = emptyList()
+    val messages: List<PersistedMessageDto> = emptyList(),
+    val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val hasCustomTitle: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -46,6 +60,11 @@ interface ChatHistoryDataSource : ChatDataSource {
     fun startNewSession(): String
     fun selectSession(sessionId: String)
     fun deleteSession(sessionId: String)
+    fun togglePinSession(sessionId: String)
+    fun toggleArchiveSession(sessionId: String)
+    fun renameSession(sessionId: String, newTitle: String)
+    fun prepareRegenerateForAiMessage(aiMessageId: String): ChatMessage?
+    fun editUserMessageAndTruncate(userMessageId: String, newContent: String): ChatMessage?
     fun removeMessage(messageId: String)
     fun clearAllHistory()
 }
@@ -75,20 +94,31 @@ class LocalChatHistoryStore(
         loadFromDisk()
     }
 
+    private fun sortSessions(list: List<ChatSessionRecord>): List<ChatSessionRecord> =
+        list.sortedWith(
+            compareByDescending<ChatSessionRecord> { it.isPinned && !it.isArchived }
+                .thenByDescending { it.updatedAtMillis }
+        )
+
     private fun loadFromDisk() {
         val loaded = runCatching {
             if (storageFile.exists()) adapter.fromJson(storageFile.readText()) else null
         }.getOrNull()
 
         if (loaded != null && loaded.sessions.isNotEmpty()) {
-            _sessions.value = loaded.sessions.sortedByDescending { it.updatedAtMillis }
-            val active = loaded.sessions.firstOrNull { it.id == loaded.activeSessionId }
-                ?: loaded.sessions.first()
-            _activeSessionId.value = active.id
-            _messages.value = active.messages.map { it.toDomain() }
+            val sorted = sortSessions(loaded.sessions)
+            _sessions.value = sorted
+            val active = sorted.firstOrNull { it.id == loaded.activeSessionId && !it.isArchived }
+                ?: sorted.firstOrNull { !it.isArchived }
+            if (active != null) {
+                _activeSessionId.value = active.id
+                _messages.value = active.messages.map { it.toDomain() }
+            } else {
+                _activeSessionId.value = UUID.randomUUID().toString()
+                _messages.value = emptyList()
+            }
         } else {
-            val freshId = UUID.randomUUID().toString()
-            _activeSessionId.value = freshId
+            _activeSessionId.value = UUID.randomUUID().toString()
             _sessions.value = emptyList()
             _messages.value = emptyList()
         }
@@ -107,24 +137,31 @@ class LocalChatHistoryStore(
     private fun syncActiveSession(updatedMessages: List<ChatMessage>) {
         _messages.value = updatedMessages
         val sessionId = _activeSessionId.value
+        val existing = _sessions.value.firstOrNull { it.id == sessionId }
         if (updatedMessages.isEmpty()) {
             _sessions.update { list -> list.filterNot { it.id == sessionId } }
         } else {
-            val firstUserText = updatedMessages.firstOrNull { it.role == MessageRole.USER }?.content
+            val derivedTitle = updatedMessages.firstOrNull { it.role == MessageRole.USER }?.content
                 ?.trim()
                 ?.replace("\n", " ")
                 ?.take(46)
                 ?: "Aaryo Session"
+            val finalTitle = if (existing?.hasCustomTitle == true && existing.title.isNotBlank()) {
+                existing.title
+            } else {
+                derivedTitle
+            }
             val record = ChatSessionRecord(
                 id = sessionId,
-                title = firstUserText,
+                title = finalTitle,
                 updatedAtMillis = System.currentTimeMillis(),
-                messages = updatedMessages.map { it.toDto() }
+                messages = updatedMessages.map { it.toDto() },
+                isPinned = existing?.isPinned ?: false,
+                isArchived = false,
+                hasCustomTitle = existing?.hasCustomTitle ?: false
             )
             _sessions.update { list ->
-                (listOf(record) + list.filterNot { it.id == sessionId })
-                    .sortedByDescending { it.updatedAtMillis }
-                    .take(30)
+                sortSessions((listOf(record) + list.filterNot { it.id == sessionId })).take(50)
             }
         }
         persistToDisk()
@@ -167,7 +204,7 @@ class LocalChatHistoryStore(
     override fun deleteSession(sessionId: String) {
         _sessions.update { list -> list.filterNot { it.id == sessionId } }
         if (_activeSessionId.value == sessionId) {
-            val next = _sessions.value.firstOrNull()
+            val next = _sessions.value.firstOrNull { !it.isArchived }
             if (next != null) {
                 _activeSessionId.value = next.id
                 _messages.value = next.messages.map { it.toDomain() }
@@ -177,6 +214,87 @@ class LocalChatHistoryStore(
             }
         }
         persistToDisk()
+    }
+
+    override fun togglePinSession(sessionId: String) {
+        _sessions.update { list ->
+            sortSessions(
+                list.map { record ->
+                    if (record.id == sessionId) record.copy(isPinned = !record.isPinned) else record
+                }
+            )
+        }
+        persistToDisk()
+    }
+
+    override fun toggleArchiveSession(sessionId: String) {
+        var nowArchived = false
+        _sessions.update { list ->
+            sortSessions(
+                list.map { record ->
+                    if (record.id == sessionId) {
+                        nowArchived = !record.isArchived
+                        record.copy(
+                            isArchived = nowArchived,
+                            isPinned = if (nowArchived) false else record.isPinned
+                        )
+                    } else {
+                        record
+                    }
+                }
+            )
+        }
+        if (_activeSessionId.value == sessionId && nowArchived) {
+            _activeSessionId.value = UUID.randomUUID().toString()
+            _messages.value = emptyList()
+        }
+        persistToDisk()
+    }
+
+    override fun renameSession(sessionId: String, newTitle: String) {
+        val cleanTitle = newTitle.trim().take(60)
+        if (cleanTitle.isEmpty()) return
+        _sessions.update { list ->
+            list.map { record ->
+                if (record.id == sessionId) {
+                    record.copy(title = cleanTitle, hasCustomTitle = true)
+                } else {
+                    record
+                }
+            }
+        }
+        persistToDisk()
+    }
+
+    override fun prepareRegenerateForAiMessage(aiMessageId: String): ChatMessage? {
+        val current = _messages.value
+        val aiIndex = current.indexOfFirst { it.id == aiMessageId }
+        if (aiIndex <= 0) return null
+        val precedingUserIndex = (aiIndex - 1 downTo 0).firstOrNull {
+            current[it].role == MessageRole.USER
+        } ?: return null
+
+        val userMessage = current[precedingUserIndex].copy(status = MessageStatus.SENT)
+        val trimmedList = current.subList(0, precedingUserIndex) + userMessage
+        syncActiveSession(trimmedList)
+        return userMessage
+    }
+
+    override fun editUserMessageAndTruncate(userMessageId: String, newContent: String): ChatMessage? {
+        val clean = newContent.trim()
+        if (clean.isEmpty()) return null
+        val current = _messages.value
+        val idx = current.indexOfFirst { it.id == userMessageId && it.role == MessageRole.USER }
+        if (idx < 0) return null
+
+        val updatedUserMessage = current[idx].copy(
+            content = clean,
+            status = MessageStatus.SENT,
+            timestampMillis = System.currentTimeMillis()
+        )
+        val trimmedList = current.subList(0, idx) + updatedUserMessage
+        syncActiveSession(trimmedList)
+        return updatedUserMessage
     }
 
     override fun clearAllHistory() {
@@ -192,8 +310,25 @@ class LocalChatHistoryStore(
         content = content,
         timestampMillis = timestampMillis,
         modelId = modelId,
-        status = status.name
+        status = status.name,
+        attachments = attachments.mapNotNull { it.toPersistedDto() }
     )
+
+    private fun MessageAttachment.toPersistedDto(): PersistedAttachmentDto? = when (this) {
+        is MessageAttachment.Image -> PersistedAttachmentDto(
+            kind = "IMAGE",
+            uriString = uriString,
+            mimeType = mimeType
+        )
+        is MessageAttachment.FileDocument -> PersistedAttachmentDto(
+            kind = "FILE",
+            uriString = uriString,
+            mimeType = mimeType,
+            displayName = displayName,
+            textPreview = textPreview?.take(2000)
+        )
+        is MessageAttachment.AudioClip -> null
+    }
 
     private fun PersistedMessageDto.toDomain() = ChatMessage(
         id = id,
@@ -201,8 +336,20 @@ class LocalChatHistoryStore(
         content = content,
         timestampMillis = timestampMillis,
         modelId = modelId,
-        status = runCatching { MessageStatus.valueOf(status) }.getOrDefault(MessageStatus.SENT)
+        status = runCatching { MessageStatus.valueOf(status) }.getOrDefault(MessageStatus.SENT),
+        attachments = attachments.mapNotNull { it.toDomain() }
     )
+
+    private fun PersistedAttachmentDto.toDomain(): MessageAttachment? = when (kind) {
+        "IMAGE" -> MessageAttachment.Image(uriString = uriString, mimeType = mimeType)
+        "FILE" -> MessageAttachment.FileDocument(
+            uriString = uriString,
+            displayName = displayName ?: "document.txt",
+            mimeType = mimeType,
+            textPreview = textPreview
+        )
+        else -> null
+    }
 }
 
 // --- Persistent Local Notes ---

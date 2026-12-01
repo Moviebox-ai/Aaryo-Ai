@@ -102,6 +102,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setHandsFreeWakeWordEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setHandsFreeWakeWordEnabled(enabled)
+        }
+    }
+
     fun refreshAvailableModels() {
         if (_uiState.value.isRefreshingModels) return
         viewModelScope.launch {

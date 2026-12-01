@@ -21,10 +21,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,8 +47,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.future.MessageAttachment
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageRole
 import com.example.domain.model.MessageStatus
@@ -56,6 +64,12 @@ fun ChatMessageItem(
     message: ChatMessage,
     onCopyText: (String) -> Unit,
     onRetryMessage: (ChatMessage) -> Unit,
+    onRegenerateMessage: ((ChatMessage) -> Unit)? = null,
+    onEditMessage: ((ChatMessage) -> Unit)? = null,
+    onSpeakToggle: ((ChatMessage) -> Unit)? = null,
+    onSaveToMemory: ((ChatMessage) -> Unit)? = null,
+    isSpeaking: Boolean = false,
+    isActionEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isUser = message.role == MessageRole.USER
@@ -100,17 +114,54 @@ fun ChatMessageItem(
                     },
                     modifier = Modifier.widthIn(max = 310.dp)
                 ) {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        if (message.attachments.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                message.attachments.forEach { attachment ->
+                                    val (icon, label) = when (attachment) {
+                                        is MessageAttachment.Image -> Icons.Outlined.Image to "Photo attached"
+                                        is MessageAttachment.FileDocument -> Icons.Outlined.Description to attachment.displayName
+                                        is MessageAttachment.AudioClip -> Icons.Outlined.Description to "Audio clip"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.2f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = message.content,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 4.dp, end = 4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(top = 2.dp, end = 2.dp)
                 ) {
                     if (message.status == MessageStatus.ERROR) {
                         Icon(
@@ -119,6 +170,7 @@ fun ChatMessageItem(
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(14.dp)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.chat_message_failed),
                             style = MaterialTheme.typography.labelSmall,
@@ -140,8 +192,24 @@ fun ChatMessageItem(
                         Text(
                             text = formattedTime,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 4.dp)
                         )
+                        if (onEditMessage != null && isActionEnabled) {
+                            IconButton(
+                                onClick = { onEditMessage(message) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("edit_user_message_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Edit and resend message",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -162,7 +230,7 @@ fun ChatMessageItem(
                             start = 16.dp,
                             end = 16.dp,
                             top = 12.dp,
-                            bottom = 8.dp
+                            bottom = 4.dp
                         )
                     ) {
                         Row(
@@ -205,9 +273,66 @@ fun ChatMessageItem(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.End
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (onSpeakToggle != null) {
+                                IconButton(
+                                    onClick = { onSpeakToggle(message) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("speak_ai_message_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSpeaking) Icons.Rounded.StopCircle else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = if (isSpeaking) {
+                                            stringResource(R.string.action_stop_speaking)
+                                        } else {
+                                            stringResource(R.string.action_speak)
+                                        },
+                                        tint = if (isSpeaking) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (onSaveToMemory != null) {
+                                IconButton(
+                                    onClick = { onSaveToMemory(message) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("save_memory_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BookmarkAdd,
+                                        contentDescription = "Save response to AI memory",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (onRegenerateMessage != null && isActionEnabled) {
+                                IconButton(
+                                    onClick = { onRegenerateMessage(message) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("regenerate_ai_message_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = stringResource(R.string.action_regenerate),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
                             IconButton(
                                 onClick = { onCopyText(message.content) },
                                 modifier = Modifier

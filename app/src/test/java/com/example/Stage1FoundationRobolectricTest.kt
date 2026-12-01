@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.ai.AaryoPersonality
 import com.example.core.config.ApiConnectionStatus
 import com.example.core.config.AppConfig
 import com.example.core.config.AppThemeMode
@@ -388,7 +389,7 @@ class Stage1FoundationRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("voice_assistant_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("voice_core_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("voice_tap_to_talk_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_mic_toggle_button").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("voice_screen_list").performScrollToIndex(2)
         composeTestRule.waitForIdle()
@@ -402,6 +403,69 @@ class Stage1FoundationRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("voice_action_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("voice_last_reply").assertTextContains("42", substring = true)
+    }
+
+    @Test
+    fun `hey aaryo wake word detects commands and handles hands free standby flow`() {
+        assertTrue(AaryoPersonality.containsWakeWord("Hey Aaryo"))
+        assertTrue(AaryoPersonality.containsWakeWord("hey aaryo flashlight on karo"))
+        assertTrue(AaryoPersonality.containsWakeWord("Ok Aaryo, what is the battery"))
+        assertTrue(AaryoPersonality.containsWakeWord("हे आर्यो बैटरी बताओ"))
+        assertFalse(AaryoPersonality.containsWakeWord("Someone talking in background"))
+
+        assertEquals("", AaryoPersonality.stripWakeWord("Hey Aaryo!"))
+        assertEquals("flashlight on karo", AaryoPersonality.stripWakeWord("Hey Aaryo, flashlight on karo"))
+
+        val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
+        val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
+        val executor = VoiceTaskExecutor(
+            deviceController = DeviceController(context),
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            usageStatsRepository = usageStatsRepository
+        )
+        val settingsRepo = FakeStage1SettingsRepository()
+        val vm = VoiceAssistantViewModel(
+            speechController = SpeechRecognizerController(context),
+            ttsController = TextToSpeechController(context),
+            soundEffectsPlayer = SoundEffectsPlayer(),
+            voiceTaskExecutor = executor,
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            geminiRepository = FakeStage1GeminiRepository(),
+            settingsRepository = settingsRepo,
+            usageStatsRepository = usageStatsRepository,
+            connectivityMonitor = alwaysOnlineMonitor()
+        )
+
+        // Disable auto-speak for deterministic synchronous follow-up testing
+        vm.setAutoSpeak(false)
+        composeTestRule.waitUntil(timeoutMillis = 2_000L) {
+            !vm.uiState.value.settings.autoSpeakReplies
+        }
+
+        // 1. Random background speech without "Hey Aaryo" should be ignored in standby
+        vm.handleRecognizedTranscript("Just random room chatter")
+        assertEquals(null, vm.uiState.value.lastActionBadge)
+
+        // 2. Standalone "Hey Aaryo" wakes up the assistant for a follow-up command
+        vm.handleRecognizedTranscript("Hey Aaryo")
+        assertTrue(vm.uiState.value.awaitingFollowUpCommand)
+        assertEquals("Wake Word Active", vm.uiState.value.lastActionBadge)
+
+        // 3. Follow-up utterance executes directly without needing to repeat "Hey Aaryo"
+        vm.handleRecognizedTranscript("Calculate 9 * 9")
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            vm.uiState.value.lastReply.contains("81")
+        }
+        assertFalse(vm.uiState.value.awaitingFollowUpCommand)
+
+        // 4. Single-breath "Hey Aaryo <command>" executes immediately
+        vm.handleRecognizedTranscript("Hey Aaryo save note Buy almonds")
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            notesStore.notes.value.any { it.content.contains("Buy almonds") }
+        }
+        assertTrue(vm.uiState.value.lastReply.contains("Buy almonds"))
     }
 
     private fun alwaysOnlineMonitor(): NetworkConnectivityMonitor = object : NetworkConnectivityMonitor {
@@ -460,5 +524,13 @@ private class FakeStage1SettingsRepository : SettingsRepository {
 
     override suspend fun setCustomProxyBaseUrl(url: String) {
         _settings.value = _settings.value.copy(customProxyBaseUrl = url)
+    }
+
+    override suspend fun setAutoSpeakReplies(enabled: Boolean) {
+        _settings.value = _settings.value.copy(autoSpeakReplies = enabled)
+    }
+
+    override suspend fun setHandsFreeWakeWordEnabled(enabled: Boolean) {
+        _settings.value = _settings.value.copy(handsFreeWakeWordEnabled = enabled)
     }
 }

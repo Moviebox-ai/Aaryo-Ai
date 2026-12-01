@@ -3,6 +3,9 @@ package com.example.presentation.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -37,25 +40,33 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -91,8 +102,10 @@ import com.example.core.config.AppConfig
 import com.example.core.config.GeminiModelOption
 import com.example.core.error.AppError
 import com.example.core.error.ErrorHandler
+import com.example.domain.model.ChatMessage
 import com.example.presentation.chat.components.ChatInputBar
 import com.example.presentation.chat.components.ChatMessageItem
+import com.example.presentation.chat.components.ChatSessionsSheetContent
 import com.example.presentation.chat.components.GeminiThinkingBubble
 import com.example.ui.theme.LocalGemChatExtendedColors
 import kotlinx.coroutines.launch
@@ -102,7 +115,8 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     viewModel: ChatViewModel,
     onNavigateToApiKeySettings: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToMemoryCenter: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -111,26 +125,44 @@ fun ChatScreen(
     val listState = rememberLazyListState()
 
     var showModelSheet by remember { mutableStateOf(false) }
+    var showSessionsSheet by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var editingUserMessage by remember { mutableStateOf<ChatMessage?>(null) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addImageAttachment(uri)
+        }
+    }
+
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addDocumentAttachment(uri)
+        }
+    }
 
     val activeModel = remember(uiState.selectedModelId, uiState.availableModels) {
         AppConfig.modelById(uiState.selectedModelId, uiState.availableModels)
     }
 
-    LaunchedEffect(uiState.messages.size, uiState.isLoading) {
+    LaunchedEffect(uiState.displayedMessages.size, uiState.isLoading) {
         val targetIndex = if (uiState.isLoading) {
-            uiState.messages.size
+            uiState.displayedMessages.size
         } else {
-            (uiState.messages.size - 1).coerceAtLeast(0)
+            (uiState.displayedMessages.size - 1).coerceAtLeast(0)
         }
-        if (uiState.messages.isNotEmpty() || uiState.isLoading) {
+        if (uiState.displayedMessages.isNotEmpty() || uiState.isLoading) {
             listState.animateScrollToItem(targetIndex)
         }
     }
 
     val copyToClipboard: (String) -> Unit = { text ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("GemChat message", text))
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Aaryo AI message", text))
         coroutineScope.launch {
             snackbarHostState.showSnackbar(context.getString(R.string.action_copied))
         }
@@ -144,12 +176,23 @@ fun ChatScreen(
                 activeModel = activeModel,
                 connectionStatus = uiState.connectionStatus,
                 hasMessages = uiState.messages.isNotEmpty(),
+                hasSavedSessions = uiState.sessions.isNotEmpty(),
+                isSearchOpen = uiState.isSearchOpen,
                 onModelClick = {
                     showModelSheet = true
                     if (uiState.isConfiguredForRequests) {
                         viewModel.refreshAvailableModels()
                     }
                 },
+                onNewChatClick = {
+                    viewModel.startNewSession()
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Started a fresh conversation")
+                    }
+                },
+                onSessionsClick = { showSessionsSheet = true },
+                onToggleSearch = viewModel::toggleSearch,
+                onMemoryClick = onNavigateToMemoryCenter,
                 onClearClick = { showClearDialog = true },
                 onApiKeyClick = onNavigateToApiKeySettings,
                 onSettingsClick = onNavigateToSettings
@@ -184,9 +227,26 @@ fun ChatScreen(
                         inputText = uiState.inputText,
                         isLoading = uiState.isLoading,
                         canSend = uiState.canSend,
+                        pendingAttachments = uiState.pendingAttachments,
+                        isResolvingAttachment = uiState.isResolvingAttachment,
                         onInputChanged = viewModel::onInputChanged,
                         onSendClick = viewModel::sendMessage,
-                        onCancelClick = viewModel::cancelGeneration
+                        onCancelClick = viewModel::cancelGeneration,
+                        onPickImageClick = {
+                            imagePickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onPickDocumentClick = {
+                            documentPickerLauncher.launch(
+                                arrayOf(
+                                    "text/*",
+                                    "application/json",
+                                    "application/xml"
+                                )
+                            )
+                        },
+                        onRemoveAttachment = viewModel::removePendingAttachment
                     )
                 }
             }
@@ -200,6 +260,40 @@ fun ChatScreen(
         ) {
             AnimatedVisibility(visible = !uiState.isOnline) {
                 OfflineNoticeStrip()
+            }
+
+            AnimatedVisibility(
+                visible = uiState.isSearchOpen,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = uiState.inChatSearchQuery,
+                        onValueChange = viewModel::onSearchQueryChanged,
+                        placeholder = { Text("Filter messages in this chat…") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = viewModel::toggleSearch,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close search")
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("in_chat_search_input")
+                    )
+                }
             }
 
             BoxWithConstraints(
@@ -234,7 +328,7 @@ fun ChatScreen(
                             .testTag("chat_message_list")
                     ) {
                         items(
-                            items = uiState.messages,
+                            items = uiState.displayedMessages,
                             key = { it.id }
                         ) { message ->
                             ChatMessageItem(
@@ -242,7 +336,24 @@ fun ChatScreen(
                                 onCopyText = copyToClipboard,
                                 onRetryMessage = { failed ->
                                     viewModel.retryMessage(failed.id, failed.content)
-                                }
+                                },
+                                onRegenerateMessage = { aiMsg ->
+                                    viewModel.regenerateResponse(aiMsg.id)
+                                },
+                                onEditMessage = { userMsg ->
+                                    editingUserMessage = userMsg
+                                },
+                                onSpeakToggle = { aiMsg ->
+                                    viewModel.toggleSpeakMessage(aiMsg)
+                                },
+                                onSaveToMemory = { aiMsg ->
+                                    viewModel.saveMessageToMemory(aiMsg)
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Saved to AI Memory Core")
+                                    }
+                                },
+                                isSpeaking = uiState.speakingMessageId == message.id,
+                                isActionEnabled = !uiState.isLoading
                             )
                         }
 
@@ -254,6 +365,32 @@ fun ChatScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showSessionsSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSessionsSheet = false },
+            sheetState = sheetState
+        ) {
+            ChatSessionsSheetContent(
+                activeSessionId = uiState.activeSessionId,
+                activeSessions = uiState.activeSessions,
+                archivedSessions = uiState.archivedSessions,
+                onNewSession = {
+                    viewModel.startNewSession()
+                    showSessionsSheet = false
+                },
+                onSelectSession = { sessionId ->
+                    viewModel.selectSession(sessionId)
+                    showSessionsSheet = false
+                },
+                onTogglePin = viewModel::togglePinSession,
+                onToggleArchive = viewModel::toggleArchiveSession,
+                onRenameSession = viewModel::renameSession,
+                onDeleteSession = viewModel::deleteSession
+            )
         }
     }
 
@@ -274,6 +411,42 @@ fun ChatScreen(
                 }
             )
         }
+    }
+
+    editingUserMessage?.let { targetMsg ->
+        var editDraft by remember(targetMsg.id) { mutableStateOf(targetMsg.content) }
+        AlertDialog(
+            onDismissRequest = { editingUserMessage = null },
+            title = { Text("Edit & Resend Prompt") },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    minLines = 2,
+                    maxLines = 6,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_message_dialog_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.editAndResendMessage(targetMsg.id, editDraft)
+                        editingUserMessage = null
+                    },
+                    enabled = editDraft.isNotBlank() && !uiState.isLoading,
+                    modifier = Modifier.testTag("confirm_edit_resend_button")
+                ) {
+                    Text("Resend")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingUserMessage = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showClearDialog) {
@@ -312,7 +485,13 @@ private fun ChatTopBar(
     activeModel: GeminiModelOption,
     connectionStatus: ApiConnectionStatus,
     hasMessages: Boolean,
+    hasSavedSessions: Boolean,
+    isSearchOpen: Boolean,
     onModelClick: () -> Unit,
+    onNewChatClick: () -> Unit,
+    onSessionsClick: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onMemoryClick: () -> Unit,
     onClearClick: () -> Unit,
     onApiKeyClick: () -> Unit,
     onSettingsClick: () -> Unit
@@ -323,6 +502,7 @@ private fun ChatTopBar(
         ApiConnectionStatus.SAVED_UNVERIFIED, ApiConnectionStatus.VALIDATING -> extendedColors.statusWarning
         ApiConnectionStatus.INVALID, ApiConnectionStatus.NOT_CONFIGURED -> MaterialTheme.colorScheme.error
     }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
@@ -376,16 +556,28 @@ private fun ChatTopBar(
         actions = {
             if (hasMessages) {
                 IconButton(
-                    onClick = onClearClick,
+                    onClick = onNewChatClick,
                     modifier = Modifier
                         .size(48.dp)
-                        .testTag("clear_chat_action")
+                        .testTag("new_chat_action")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.chat_clear_desc)
+                        imageVector = Icons.Rounded.AddComment,
+                        contentDescription = stringResource(R.string.action_new_chat)
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onSessionsClick,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("chat_sessions_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.History,
+                    contentDescription = stringResource(R.string.chat_history_desc)
+                )
             }
 
             IconButton(
@@ -408,16 +600,71 @@ private fun ChatTopBar(
                 }
             }
 
-            IconButton(
-                onClick = onSettingsClick,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("open_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = stringResource(R.string.nav_settings)
-                )
+            Box {
+                IconButton(
+                    onClick = { showOverflowMenu = true },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("chat_more_menu_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "More chat options"
+                    )
+                }
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { showOverflowMenu = false }
+                ) {
+                    if (hasMessages) {
+                        DropdownMenuItem(
+                            text = { Text(if (isSearchOpen) "Hide Message Search" else "Search Messages") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onToggleSearch()
+                            },
+                            modifier = Modifier.testTag("menu_search_messages")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_clear_desc)) },
+                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onClearClick()
+                            },
+                            modifier = Modifier.testTag("clear_chat_action")
+                        )
+                    }
+                    if (hasSavedSessions) {
+                        DropdownMenuItem(
+                            text = { Text("Manage Sessions") },
+                            leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onSessionsClick()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("AI Memory Core") },
+                        leadingIcon = { Icon(Icons.Outlined.Psychology, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onMemoryClick()
+                        },
+                        modifier = Modifier.testTag("menu_memory_center")
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.nav_settings)) },
+                        leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onSettingsClick()
+                        },
+                        modifier = Modifier.testTag("open_settings_button")
+                    )
+                }
             }
         }
     )
@@ -475,7 +722,6 @@ private fun WelcomeEmptyState(
             .testTag("chat_welcome_state"),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Hero Banner Card with generated glass prism art
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
@@ -735,7 +981,7 @@ private fun ChatErrorBanner(
             }
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -774,7 +1020,7 @@ fun ModelPickerSheetContent(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = stringResource(R.string.chat_model_sheet_subtitle),
+                    text = "${models.size} live models ready • ${stringResource(R.string.chat_model_sheet_subtitle)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -19,9 +19,12 @@ class SendMessageUseCase(
     suspend operator fun invoke(
         rawInput: String,
         modelId: String,
-        retryMessageId: String? = null
+        retryMessageId: String? = null,
+        attachments: List<com.example.core.future.MessageAttachment> = emptyList()
     ): GeminiResult<ChatMessage> {
-        val trimmed = rawInput.trim()
+        val trimmed = rawInput.trim().ifEmpty {
+            if (attachments.isNotEmpty()) "Analyze the attached content." else ""
+        }
         if (trimmed.isEmpty()) {
             return GeminiResult.Failure(AppError.EmptyResponse)
         }
@@ -29,11 +32,19 @@ class SendMessageUseCase(
         val activeUserMessage = if (retryMessageId != null) {
             geminiRepository.updateMessageStatus(retryMessageId, MessageStatus.SENT)
             geminiRepository.messages.value.firstOrNull { it.id == retryMessageId }
-                ?: ChatMessage(role = MessageRole.USER, content = trimmed).also {
+                ?: ChatMessage(
+                    role = MessageRole.USER,
+                    content = trimmed,
+                    attachments = attachments
+                ).also {
                     geminiRepository.appendMessage(it)
                 }
         } else {
-            ChatMessage(role = MessageRole.USER, content = trimmed).also {
+            ChatMessage(
+                role = MessageRole.USER,
+                content = trimmed,
+                attachments = attachments
+            ).also {
                 geminiRepository.appendMessage(it)
             }
         }

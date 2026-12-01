@@ -28,6 +28,7 @@ class GeminiRepositoryImpl(
     private val apiKeyRepository: ApiKeyRepository,
     private val settingsRepository: SettingsRepository,
     private val usageStatsRepository: UsageStatsRepository? = null,
+    private val memoryRepository: MemoryRepository? = null,
     private val retryDelayMillis: Long = DEFAULT_RETRY_DELAY_MS
 ) : GeminiRepository {
 
@@ -62,8 +63,10 @@ class GeminiRepositoryImpl(
         val cleanModelId = AppConfig.normalizeModelId(modelId)
         val baseUrl = settings.effectiveBaseUrl
         val key = apiKey.orEmpty()
+        val memoryContext = memoryRepository?.buildPromptMemoryBlock()
         val combinedAddon = listOfNotNull(
             settings.customSystemInstruction.takeIf { it.isNotBlank() },
+            memoryContext?.takeIf { it.isNotBlank() },
             additionalInstruction?.takeIf { it.isNotBlank() }
         ).joinToString("\n\n").takeIf { it.isNotBlank() }
         val systemPrompt = AaryoPersonality.buildSystemInstruction(

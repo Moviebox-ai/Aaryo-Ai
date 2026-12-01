@@ -17,8 +17,19 @@ import kotlinx.coroutines.flow.Flow
 
 sealed interface MessageAttachment {
     val mimeType: String
-    data class Image(val uriString: String, override val mimeType: String) : MessageAttachment
-    data class FileDocument(val uriString: String, val displayName: String, override val mimeType: String) : MessageAttachment
+    data class Image(
+        val uriString: String,
+        override val mimeType: String,
+        val base64Data: String? = null
+    ) : MessageAttachment
+
+    data class FileDocument(
+        val uriString: String,
+        val displayName: String,
+        override val mimeType: String,
+        val textPreview: String? = null
+    ) : MessageAttachment
+
     data class AudioClip(val uriString: String, val durationMs: Long, override val mimeType: String) : MessageAttachment
 }
 

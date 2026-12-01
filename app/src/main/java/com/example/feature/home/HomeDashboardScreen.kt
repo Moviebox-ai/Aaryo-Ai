@@ -81,7 +81,8 @@ fun HomeDashboardScreen(
     onOpenApiKey: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditProfile: () -> Unit,
-    onLoggedOut: () -> Unit
+    onLoggedOut: () -> Unit,
+    onOpenMemory: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val extended = LocalGemChatExtendedColors.current
@@ -255,7 +256,7 @@ fun HomeDashboardScreen(
                             )
 
                             Text(
-                                text = "Tap the Neural Core to speak commands or execute tasks",
+                                text = "Open Voice Core and say \"Hey Aaryo\" for hands-free control",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -343,35 +344,57 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // Quick Actions Grid
+                // Quick Actions Grid (2x2)
                 item {
                     HudSectionHeader(index = "01", title = "QUICK MODULES")
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickModuleCard(
-                            title = "Voice Tasks",
-                            subtitle = uiState.settings.language.displayName,
-                            icon = Icons.Rounded.GraphicEq,
-                            onClick = onOpenVoice,
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickModuleCard(
-                            title = "AI Chat",
-                            subtitle = "Gemini Core",
-                            icon = Icons.AutoMirrored.Rounded.Chat,
-                            onClick = onOpenChat,
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickModuleCard(
-                            title = "Settings",
-                            subtitle = "Theme & Keys",
-                            icon = Icons.Rounded.Settings,
-                            onClick = onOpenSettings,
-                            modifier = Modifier.weight(1f)
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            QuickModuleCard(
+                                title = "Voice Control",
+                                subtitle = "\"Hey Aaryo\" Live",
+                                icon = Icons.Rounded.GraphicEq,
+                                onClick = onOpenVoice,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_module_voice")
+                            )
+                            QuickModuleCard(
+                                title = "AI Chat",
+                                subtitle = "Vision & Sessions",
+                                icon = Icons.AutoMirrored.Rounded.Chat,
+                                onClick = onOpenChat,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_module_chat")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            QuickModuleCard(
+                                title = "AI Memory",
+                                subtitle = "${uiState.activeMemoryCount} active",
+                                icon = Icons.Rounded.Psychology,
+                                onClick = onOpenMemory,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_module_memory")
+                            )
+                            QuickModuleCard(
+                                title = "Settings",
+                                subtitle = "Theme & Keys",
+                                icon = Icons.Rounded.Settings,
+                                onClick = onOpenSettings,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_module_settings")
+                            )
+                        }
                     }
                 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.core.network.AndroidNetworkConnectivityMonitor
 import com.example.core.network.NetworkConnectivityMonitor
 import com.example.data.local.AppSettingsDataStore
+import com.example.data.local.AttachmentContentResolver
 import com.example.data.local.AuthSessionStore
 import com.example.data.local.ChatHistoryDataSource
 import com.example.data.local.LocalChatHistoryStore
@@ -15,6 +16,7 @@ import com.example.data.remote.GeminiRemoteDataSource
 import com.example.data.remote.GeminiResponseParser
 import com.example.data.repository.ApiKeyRepositoryImpl
 import com.example.data.repository.GeminiRepositoryImpl
+import com.example.data.repository.MemoryRepository
 import com.example.data.repository.SettingsRepositoryImpl
 import com.example.database.AaryoDatabase
 import com.example.database.UsageStatsRepository
@@ -42,6 +44,8 @@ interface AppContainer {
     val authSessionStore: AuthSessionStore
     val database: AaryoDatabase
     val usageStatsRepository: UsageStatsRepository
+    val memoryRepository: MemoryRepository
+    val attachmentContentResolver: AttachmentContentResolver
     val localNotesStore: LocalNotesStore
     val localRemindersStore: LocalRemindersStore
     val deviceController: DeviceController
@@ -86,6 +90,14 @@ class DefaultAppContainer(context: Context) : AppContainer {
             usageDao = database.dailyUsageDao(),
             notificationDao = database.notificationDao()
         )
+    }
+
+    override val memoryRepository: MemoryRepository by lazy {
+        MemoryRepository(database.memoryDao())
+    }
+
+    override val attachmentContentResolver: AttachmentContentResolver by lazy {
+        AttachmentContentResolver(appContext)
     }
 
     private val secureApiKeyStorage by lazy { SecureApiKeyStorage(appContext) }
@@ -149,7 +161,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
             chatDataSource = chatHistoryDataSource,
             apiKeyRepository = apiKeyRepository,
             settingsRepository = settingsRepository,
-            usageStatsRepository = usageStatsRepository
+            usageStatsRepository = usageStatsRepository,
+            memoryRepository = memoryRepository
         )
     }
 

@@ -38,6 +38,8 @@ import com.example.feature.auth.SplashScreen
 import com.example.feature.auth.WelcomeScreen
 import com.example.feature.home.HomeDashboardScreen
 import com.example.feature.home.HomeViewModel
+import com.example.feature.memory.MemoryCenterScreen
+import com.example.feature.memory.MemoryCenterViewModel
 import com.example.feature.voice.VoiceAssistantScreen
 import com.example.feature.voice.VoiceAssistantViewModel
 import com.example.presentation.apikey.ApiKeySettingsScreen
@@ -252,7 +254,8 @@ fun AppNavigation(appContainer: AppContainer) {
                         apiKeyRepository = appContainer.apiKeyRepository,
                         chatHistoryDataSource = appContainer.chatHistoryDataSource,
                         usageStatsRepository = appContainer.usageStatsRepository,
-                        connectivityMonitor = appContainer.connectivityMonitor
+                        connectivityMonitor = appContainer.connectivityMonitor,
+                        memoryRepository = appContainer.memoryRepository
                     )
                 )
                 HomeDashboardScreen(
@@ -266,7 +269,8 @@ fun AppNavigation(appContainer: AppContainer) {
                         navController.navigate(AppConstants.ROUTE_LOGIN) {
                             popUpTo(0) { inclusive = true }
                         }
-                    }
+                    },
+                    onOpenMemory = { navController.navigate(AppConstants.ROUTE_MEMORY_CENTER) }
                 )
             }
 
@@ -277,7 +281,11 @@ fun AppNavigation(appContainer: AppContainer) {
                         geminiRepository = appContainer.geminiRepository,
                         apiKeyRepository = appContainer.apiKeyRepository,
                         settingsRepository = appContainer.settingsRepository,
-                        connectivityMonitor = appContainer.connectivityMonitor
+                        connectivityMonitor = appContainer.connectivityMonitor,
+                        chatHistoryDataSource = appContainer.chatHistoryDataSource,
+                        memoryRepository = appContainer.memoryRepository,
+                        ttsController = appContainer.textToSpeechController,
+                        attachmentResolver = appContainer.attachmentContentResolver
                     )
                 )
                 ChatScreen(
@@ -287,6 +295,9 @@ fun AppNavigation(appContainer: AppContainer) {
                     },
                     onNavigateToSettings = {
                         navigateToMainTab(AppConstants.ROUTE_APP_SETTINGS)
+                    },
+                    onNavigateToMemoryCenter = {
+                        navController.navigate(AppConstants.ROUTE_MEMORY_CENTER)
                     }
                 )
             }
@@ -309,6 +320,18 @@ fun AppNavigation(appContainer: AppContainer) {
                 VoiceAssistantScreen(
                     viewModel = voiceViewModel,
                     onOpenChat = { navigateToMainTab(AppConstants.ROUTE_CHAT) }
+                )
+            }
+
+            composable(route = AppConstants.ROUTE_MEMORY_CENTER) {
+                val memoryViewModel: MemoryCenterViewModel = viewModel(
+                    factory = MemoryCenterViewModel.provideFactory(
+                        memoryRepository = appContainer.memoryRepository
+                    )
+                )
+                MemoryCenterScreen(
+                    viewModel = memoryViewModel,
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
@@ -339,6 +362,9 @@ fun AppNavigation(appContainer: AppContainer) {
                     onNavigateBack = { navigateToMainTab(AppConstants.ROUTE_HOME) },
                     onNavigateToApiKeySettings = {
                         navController.navigate(AppConstants.ROUTE_API_KEY_SETTINGS)
+                    },
+                    onNavigateToMemoryCenter = {
+                        navController.navigate(AppConstants.ROUTE_MEMORY_CENTER)
                     }
                 )
             }

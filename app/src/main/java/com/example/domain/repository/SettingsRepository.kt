@@ -18,6 +18,7 @@ interface SettingsRepository {
     suspend fun setLanguage(language: AssistantLanguage) {}
     suspend fun setSpeechSpeed(speed: Float) {}
     suspend fun setAutoSpeakReplies(enabled: Boolean) {}
+    suspend fun setHandsFreeWakeWordEnabled(enabled: Boolean) {}
     suspend fun setSoundEffectsEnabled(enabled: Boolean) {}
     suspend fun setPersonalityMode(mode: AiPersonalityMode) {}
     suspend fun setGenerationConfig(temperature: Float, maxOutputTokens: Int) {}

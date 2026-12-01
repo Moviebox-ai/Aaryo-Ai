@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -78,7 +79,8 @@ import kotlinx.coroutines.launch
 fun AppSettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToApiKeySettings: () -> Unit
+    onNavigateToApiKeySettings: () -> Unit,
+    onNavigateToMemoryCenter: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -284,11 +286,42 @@ fun AppSettingsScreen(
                             },
                             valueRange = 0.0f..1.5f
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Hands-Free \"Hey Aaryo\" Mic",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Automatically listen for \"Hey Aaryo\" on the Voice screen",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = uiState.userSettings.handsFreeWakeWordEnabled,
+                                onCheckedChange = { viewModel.setHandsFreeWakeWordEnabled(it) }
+                            )
+                        }
                     }
                 }
 
-                // Conversation Section
+                // Conversation & Memory Section
                 SettingsSection(title = stringResource(R.string.settings_section_conversation)) {
+                    if (onNavigateToMemoryCenter != null) {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.Psychology,
+                            title = "AI Memory Core",
+                            subtitle = "Manage persistent user preferences and facts for Gemini",
+                            onClick = onNavigateToMemoryCenter,
+                            testTag = "settings_memory_row"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     SettingsRowItem(
                         icon = Icons.Outlined.DeleteSweep,
                         title = stringResource(R.string.settings_clear_chat_title),

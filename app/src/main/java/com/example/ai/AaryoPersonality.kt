@@ -53,21 +53,62 @@ Never pretend to perform device actions, web searches, or file operations that y
     const val WRITING_ASSISTANT_PROMPT =
         "You are operating in Writing Assistant mode. Craft polished, clear, well-toned emails, articles, messages, and summaries tailored to the user's audience."
 
+    private val WAKE_WORD_PATTERNS = listOf(
+        Regex("\\b(?:hey|hello|hi|ok|okay|yo|namaste)\\s+(?:aaryo|aryo|aario|aarya|aariu|aayu|ario)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\b(?:aaryo|aryo)\\b", RegexOption.IGNORE_CASE),
+        Regex("(?:हे|हेलो|हाय|ओके|नमस्ते)\\s*(?:आर्यो|आर्य)"),
+        Regex("आर्यो")
+    )
+
     fun isHelloAaryoGreeting(transcript: String): Boolean {
         val normalized = transcript
             .trim()
             .lowercase()
-            .replace(Regex("[^a-z0-9\\s]"), "")
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), "")
             .replace(Regex("\\s+"), " ")
         return normalized in setOf(
             "hello aaryo",
             "hi aaryo",
             "hey aaryo",
+            "ok aaryo",
+            "okay aaryo",
             "hello aryo",
             "hi aryo",
             "hey aryo",
+            "hey aario",
+            "hey aarya",
             "namaste aaryo",
-            "aaryo"
+            "aaryo",
+            "हे आर्यो",
+            "हेलो आर्यो",
+            "हाय आर्यो",
+            "ओके आर्यो",
+            "आर्यो"
         )
+    }
+
+    fun containsWakeWord(transcript: String): Boolean {
+        val clean = transcript.trim()
+        if (clean.isEmpty()) return false
+        return WAKE_WORD_PATTERNS.any { it.containsMatchIn(clean) }
+    }
+
+    /**
+     * Removes the wake phrase (e.g. "Hey Aaryo, torch jalao" -> "torch jalao").
+     * Returns empty string when only the wake phrase was spoken.
+     */
+    fun stripWakeWord(transcript: String): String {
+        var remaining = transcript.trim()
+        for (pattern in WAKE_WORD_PATTERNS) {
+            val match = pattern.find(remaining)
+            if (match != null) {
+                remaining = remaining.removeRange(match.range)
+                break
+            }
+        }
+        return remaining
+            .trim()
+            .trimStart(',', '.', '!', '?', ':', ';', '-')
+            .trim()
     }
 }

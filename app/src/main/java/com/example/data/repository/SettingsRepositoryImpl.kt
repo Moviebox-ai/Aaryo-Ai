@@ -43,6 +43,10 @@ class SettingsRepositoryImpl(
         dataStore.updateAutoSpeakReplies(enabled)
     }
 
+    override suspend fun setHandsFreeWakeWordEnabled(enabled: Boolean) {
+        dataStore.updateHandsFreeWakeWordEnabled(enabled)
+    }
+
     override suspend fun setSoundEffectsEnabled(enabled: Boolean) {
         dataStore.updateSoundEffectsEnabled(enabled)
     }
