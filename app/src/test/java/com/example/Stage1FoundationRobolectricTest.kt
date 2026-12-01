@@ -1,0 +1,339 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.core.config.ApiConnectionStatus
+import com.example.core.config.AppConfig
+import com.example.core.config.AppThemeMode
+import com.example.core.config.GeminiModelOption
+import com.example.core.config.UserSettings
+import com.example.core.network.NetworkConnectivityMonitor
+import com.example.data.local.AuthResult
+import com.example.data.local.AuthSessionStore
+import com.example.data.local.InMemoryChatDataSource
+import com.example.data.local.LocalChatHistoryStore
+import com.example.data.local.LocalNotesStore
+import com.example.data.local.LocalRemindersStore
+import com.example.database.AaryoDatabase
+import com.example.database.UsageStatsRepository
+import com.example.device.DeviceController
+import com.example.domain.model.ChatMessage
+import com.example.domain.model.GeminiGenerationReply
+import com.example.domain.model.GeminiResult
+import com.example.domain.model.MessageStatus
+import com.example.domain.repository.ApiKeyRepository
+import com.example.domain.repository.GeminiRepository
+import com.example.domain.repository.SettingsRepository
+import com.example.feature.agents.AgentCenterScreen
+import com.example.feature.agents.AgentCenterViewModel
+import com.example.feature.auth.AuthViewModel
+import com.example.feature.auth.LoginScreen
+import com.example.feature.auth.WelcomeScreen
+import com.example.feature.home.HomeDashboardScreen
+import com.example.feature.home.HomeViewModel
+import com.example.feature.voice.VoiceAssistantScreen
+import com.example.feature.voice.VoiceAssistantViewModel
+import com.example.ui.theme.GemChatTheme
+import com.example.voice.SoundEffectsPlayer
+import com.example.voice.SpeechRecognizerController
+import com.example.voice.TextToSpeechController
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class Stage1FoundationRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private lateinit var context: Context
+    private lateinit var moshi: Moshi
+    private lateinit var database: AaryoDatabase
+    private lateinit var usageStatsRepository: UsageStatsRepository
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        database = Room.inMemoryDatabaseBuilder(context, AaryoDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        usageStatsRepository = UsageStatsRepository(
+            usageDao = database.dailyUsageDao(),
+            notificationDao = database.notificationDao()
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun `auth session store supports signup login profile update and guest mode`() = runTest {
+        val store = AuthSessionStore(context, moshi)
+        store.logout()
+
+        val signup = store.signUp("Aarav Sharma", "aarav@aaryo.dev", "secret123")
+        assertTrue(signup is AuthResult.Success)
+        val duplicate = store.signUp("Aarav", "aarav@aaryo.dev", "secret123")
+        assertTrue(duplicate is AuthResult.Error)
+
+        store.logout()
+        assertFalse(store.sessionState.first().hasActiveAccess)
+
+        val wrongPass = store.login("aarav@aaryo.dev", "wrongpass")
+        assertTrue(wrongPass is AuthResult.Error)
+
+        val login = store.login("aarav@aaryo.dev", "secret123")
+        assertTrue(login is AuthResult.Success)
+        store.updateProfile("Aarav S.", "Commander", "Android Architect")
+        val updatedState = store.sessionState.first()
+        assertTrue(updatedState.isAuthenticated)
+        assertTrue(updatedState.profileCompleted)
+        assertEquals("Commander", updatedState.currentUser?.callSign)
+
+        store.enterGuestMode()
+        val guestState = store.sessionState.first()
+        assertTrue(guestState.isGuest)
+        assertTrue(guestState.hasActiveAccess)
+    }
+
+    @Test
+    fun `room usage stats repository tracks telemetry and notifications`() = runTest {
+        usageStatsRepository.recordMessageSent()
+        usageStatsRepository.recordMessageSent()
+        usageStatsRepository.recordVoiceCommand()
+        usageStatsRepository.recordAgentAction()
+
+        val today = usageStatsRepository.observeTodayUsage().first()
+        assertEquals(2, today?.messagesSent)
+        assertEquals(1, today?.voiceCommands)
+        assertEquals(1, today?.agentActions)
+
+        usageStatsRepository.addNotification("Core Ready", "Aaryo initialized cleanly.")
+        assertEquals(1, usageStatsRepository.observeUnreadCount().first())
+        usageStatsRepository.markAllNotificationsRead()
+        assertEquals(0, usageStatsRepository.observeUnreadCount().first())
+    }
+
+    @Test
+    fun `welcome and login screens display primary actions`() {
+        var guestClicked = false
+        composeTestRule.setContent {
+            GemChatTheme(themeMode = AppThemeMode.DARK) {
+                WelcomeScreen(
+                    onGetStarted = {},
+                    onLoginClick = {},
+                    onGuestModeClick = { guestClicked = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("welcome_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_get_started_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_guest_button").performScrollTo().performClick()
+        assertTrue(guestClicked)
+    }
+
+    @Test
+    fun `login screen renders form fields and submit trigger`() {
+        val authStore = AuthSessionStore(context, moshi)
+        val settingsRepo = FakeStage1SettingsRepository()
+        val authViewModel = AuthViewModel(authStore, settingsRepo, usageStatsRepository)
+
+        composeTestRule.setContent {
+            GemChatTheme(themeMode = AppThemeMode.DARK) {
+                LoginScreen(
+                    viewModel = authViewModel,
+                    onLoginSuccess = {},
+                    onNavigateToSignup = {},
+                    onGuestMode = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("login_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_email_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_password_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `home dashboard screen renders visualizer and telemetry`() = runTest {
+        usageStatsRepository.recordMessageSent()
+        val authStore = AuthSessionStore(context, moshi)
+        authStore.enterGuestMode()
+
+        val vm = HomeViewModel(
+            authSessionStore = authStore,
+            settingsRepository = FakeStage1SettingsRepository(),
+            apiKeyRepository = FakeStage1ApiKeyRepository(),
+            chatHistoryDataSource = LocalChatHistoryStore(context, moshi),
+            usageStatsRepository = usageStatsRepository,
+            connectivityMonitor = alwaysOnlineMonitor()
+        )
+
+        var chatOpened = false
+        composeTestRule.setContent {
+            GemChatTheme(themeMode = AppThemeMode.DARK) {
+                HomeDashboardScreen(
+                    viewModel = vm,
+                    onOpenChat = { chatOpened = true },
+                    onOpenVoice = {},
+                    onOpenAgents = {},
+                    onOpenApiKey = {},
+                    onOpenSettings = {},
+                    onEditProfile = {},
+                    onLoggedOut = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_jarvis_visualizer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_start_chat_button").performClick()
+        assertTrue(chatOpened)
+    }
+
+    @Test
+    fun `agent center evaluates expressions offline and updates UI`() {
+        val deviceController = DeviceController(context)
+        val vm = AgentCenterViewModel(
+            deviceController = deviceController,
+            notesStore = LocalNotesStore(context, moshi),
+            remindersStore = LocalRemindersStore(context, moshi),
+            geminiRepository = FakeStage1GeminiRepository(),
+            settingsRepository = FakeStage1SettingsRepository(),
+            usageStatsRepository = usageStatsRepository
+        )
+
+        composeTestRule.setContent {
+            GemChatTheme(themeMode = AppThemeMode.DARK) {
+                AgentCenterScreen(viewModel = vm, deviceController = deviceController)
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_center_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("agent_center_list").performScrollToIndex(3)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_math_input").performTextInput("(12 * 3) + 6")
+        composeTestRule.onNodeWithTag("agent_math_eval_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_math_result")
+            .assertIsDisplayed()
+            .assertTextEquals("Result: 42")
+    }
+
+    @Test
+    fun `voice assistant screen renders tap-to-talk core and privacy notice`() {
+        val vm = VoiceAssistantViewModel(
+            speechController = SpeechRecognizerController(context),
+            ttsController = TextToSpeechController(context),
+            soundEffectsPlayer = SoundEffectsPlayer(),
+            geminiRepository = FakeStage1GeminiRepository(),
+            settingsRepository = FakeStage1SettingsRepository(),
+            usageStatsRepository = usageStatsRepository,
+            connectivityMonitor = alwaysOnlineMonitor()
+        )
+
+        composeTestRule.setContent {
+            GemChatTheme(themeMode = AppThemeMode.DARK) {
+                VoiceAssistantScreen(viewModel = vm, onOpenChat = {})
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("voice_assistant_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_core_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_tap_to_talk_button").assertIsDisplayed()
+    }
+
+    private fun alwaysOnlineMonitor(): NetworkConnectivityMonitor = object : NetworkConnectivityMonitor {
+        override fun isCurrentlyConnected(): Boolean = true
+        override fun observeConnectivity(): Flow<Boolean> = flowOf(true)
+    }
+}
+
+private class FakeStage1GeminiRepository : GeminiRepository {
+    private val dataSource = InMemoryChatDataSource()
+    override val messages: StateFlow<List<ChatMessage>> = dataSource.messages
+    override val availableModels: StateFlow<List<GeminiModelOption>> =
+        MutableStateFlow(AppConfig.supportedModels).asStateFlow()
+
+    override suspend fun generateReply(
+        conversationHistory: List<ChatMessage>,
+        modelId: String
+    ): GeminiResult<GeminiGenerationReply> = GeminiResult.Success(
+        GeminiGenerationReply(text = "Stage 1 OK", modelId = modelId)
+    )
+
+    override suspend fun refreshAvailableModels(): GeminiResult<List<GeminiModelOption>> =
+        GeminiResult.Success(AppConfig.supportedModels)
+
+    override fun appendMessage(message: ChatMessage) = dataSource.appendMessage(message)
+    override fun updateMessageStatus(messageId: String, status: MessageStatus) =
+        dataSource.updateMessageStatus(messageId, status)
+    override fun clearSession() = dataSource.clearMessages()
+}
+
+private class FakeStage1ApiKeyRepository : ApiKeyRepository {
+    override val hasApiKey: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+    override val connectionStatus: StateFlow<ApiConnectionStatus> =
+        MutableStateFlow(ApiConnectionStatus.CONNECTED).asStateFlow()
+
+    override suspend fun saveApiKey(rawApiKey: String) = Unit
+    override suspend fun getApiKey(): String = "AIzaSyTestStage1MockKey"
+    override suspend fun getMaskedApiKey(): String = "AIza••••Mock"
+    override suspend fun deleteApiKey() = Unit
+    override suspend fun validateApiKey(candidateKey: String?, modelId: String): GeminiResult<String> =
+        GeminiResult.Success("Gemini 2.5 Flash")
+    override fun markConnectionStatus(status: ApiConnectionStatus) = Unit
+}
+
+private class FakeStage1SettingsRepository : SettingsRepository {
+    private val _settings = MutableStateFlow(UserSettings())
+    override val userSettings: Flow<UserSettings> = _settings.asStateFlow()
+
+    override suspend fun setThemeMode(mode: AppThemeMode) {
+        _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    override suspend fun setSelectedModel(modelId: String) {
+        _settings.value = _settings.value.copy(selectedModelId = modelId)
+    }
+
+    override suspend fun setCustomProxyBaseUrl(url: String) {
+        _settings.value = _settings.value.copy(customProxyBaseUrl = url)
+    }
+}

@@ -7,6 +7,7 @@ import com.example.core.error.ErrorHandler
 import com.example.core.network.NetworkConnectivityMonitor
 import com.example.data.remote.dto.GeminiContentDto
 import com.example.data.remote.dto.GeminiGenerateContentRequest
+import com.example.data.remote.dto.GeminiGenerationConfigDto
 import com.example.data.remote.dto.GeminiModelInfoResponse
 import com.example.data.remote.dto.GeminiPartDto
 import com.example.domain.model.ChatMessage
@@ -26,7 +27,9 @@ class GeminiRemoteDataSource(
         apiKey: String,
         modelId: String,
         history: List<ChatMessage>,
-        systemInstruction: String? = null
+        systemInstruction: String? = null,
+        temperature: Float? = null,
+        maxOutputTokens: Int? = null
     ): GeminiResult<GeminiGenerationReply> = withContext(Dispatchers.IO) {
         if (!connectivityMonitor.isCurrentlyConnected()) {
             return@withContext GeminiResult.Failure(AppError.NoInternet)
@@ -47,10 +50,19 @@ class GeminiRemoteDataSource(
             GeminiContentDto(parts = listOf(GeminiPartDto(text = it)))
         }
 
+        val genConfig = if (temperature != null || maxOutputTokens != null) {
+            GeminiGenerationConfigDto(
+                temperature = temperature,
+                maxOutputTokens = maxOutputTokens
+            )
+        } else {
+            null
+        }
+
         val request = GeminiGenerateContentRequest(
             contents = contents,
             systemInstruction = sysInstructionDto,
-            generationConfig = null
+            generationConfig = genConfig
         )
 
         try {

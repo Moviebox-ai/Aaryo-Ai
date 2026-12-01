@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.ai.AaryoPersonality
 import com.example.core.config.ApiConnectionStatus
 import com.example.core.config.AppConfig
 import com.example.core.config.GeminiModelOption
@@ -7,6 +8,7 @@ import com.example.core.constants.AppConstants
 import com.example.core.error.AppError
 import com.example.data.local.ChatDataSource
 import com.example.data.remote.GeminiRemoteDataSource
+import com.example.database.UsageStatsRepository
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.GeminiGenerationReply
 import com.example.domain.model.GeminiResult
@@ -25,6 +27,7 @@ class GeminiRepositoryImpl(
     private val chatDataSource: ChatDataSource,
     private val apiKeyRepository: ApiKeyRepository,
     private val settingsRepository: SettingsRepository,
+    private val usageStatsRepository: UsageStatsRepository? = null,
     private val retryDelayMillis: Long = DEFAULT_RETRY_DELAY_MS
 ) : GeminiRepository {
 
@@ -49,12 +52,20 @@ class GeminiRepositoryImpl(
         val cleanModelId = AppConfig.normalizeModelId(modelId)
         val baseUrl = settings.effectiveBaseUrl
         val key = apiKey.orEmpty()
+        val systemPrompt = AaryoPersonality.buildSystemInstruction(
+            personality = settings.personalityMode,
+            language = settings.language,
+            toolOverridePrompt = settings.customSystemInstruction.takeIf { it.isNotBlank() }
+        )
 
         var result = remoteDataSource.generateContent(
             baseUrl = baseUrl,
             apiKey = key,
             modelId = cleanModelId,
-            history = conversationHistory
+            history = conversationHistory,
+            systemInstruction = systemPrompt,
+            temperature = settings.temperature,
+            maxOutputTokens = settings.maxOutputTokens
         )
 
         // 1. Transient server error (HTTP 500/502/503): retry same model once with short backoff,
@@ -67,7 +78,10 @@ class GeminiRepositoryImpl(
                 baseUrl = baseUrl,
                 apiKey = key,
                 modelId = cleanModelId,
-                history = conversationHistory
+                history = conversationHistory,
+                systemInstruction = systemPrompt,
+                temperature = settings.temperature,
+                maxOutputTokens = settings.maxOutputTokens
             )
             result = sameModelRetry
 
@@ -83,7 +97,10 @@ class GeminiRepositoryImpl(
                         baseUrl = baseUrl,
                         apiKey = key,
                         modelId = candidateId,
-                        history = conversationHistory
+                        history = conversationHistory,
+                        systemInstruction = systemPrompt,
+                        temperature = settings.temperature,
+                        maxOutputTokens = settings.maxOutputTokens
                     )
                     if (altResult is GeminiResult.Success) {
                         result = altResult
@@ -112,7 +129,10 @@ class GeminiRepositoryImpl(
                     baseUrl = baseUrl,
                     apiKey = key,
                     modelId = candidateId,
-                    history = conversationHistory
+                    history = conversationHistory,
+                    systemInstruction = systemPrompt,
+                    temperature = settings.temperature,
+                    maxOutputTokens = settings.maxOutputTokens
                 )
                 if (retryResult is GeminiResult.Success) {
                     settingsRepository.setSelectedModel(candidateId)
@@ -133,6 +153,7 @@ class GeminiRepositoryImpl(
                 if (!apiKey.isNullOrBlank()) {
                     apiKeyRepository.markConnectionStatus(ApiConnectionStatus.CONNECTED)
                 }
+                runCatching { usageStatsRepository?.recordMessageSent() }
             }
             is GeminiResult.Failure -> {
                 if (result.error is AppError.InvalidApiKey || result.error is AppError.Unauthorized) {

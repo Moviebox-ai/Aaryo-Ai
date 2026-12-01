@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,6 +96,7 @@ fun AppSettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -196,6 +198,92 @@ fun AppSettingsScreen(
                                 }
                             }
                         }
+
+                        Text(
+                            text = "HUD Accent Color",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            com.example.core.config.HudAccentPreset.entries.forEach { preset ->
+                                val selected = uiState.userSettings.accentPreset == preset
+                                Surface(
+                                    onClick = { viewModel.setAccentPreset(preset) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = androidx.compose.ui.graphics.Color(preset.primaryHex).copy(
+                                        alpha = if (selected) 0.25f else 0.10f
+                                    ),
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = androidx.compose.ui.graphics.Color(preset.primaryHex)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .testTag("accent_preset_${preset.storageKey}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = preset.displayName.split(" ").first(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Intelligence & Voice Section
+                SettingsSection(title = stringResource(R.string.settings_section_intelligence)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_personality_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        com.example.core.config.AiPersonalityMode.entries.forEach { mode ->
+                            androidx.compose.material3.FilterChip(
+                                selected = uiState.userSettings.personalityMode == mode,
+                                onClick = { viewModel.setPersonalityMode(mode) },
+                                label = { Text(mode.displayName) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_language_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            com.example.core.config.AssistantLanguage.entries.forEach { lang ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = uiState.userSettings.language == lang,
+                                    onClick = { viewModel.setLanguage(lang) },
+                                    label = { Text(lang.displayName) }
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Creativity (Temperature): ${String.format(java.util.Locale.US, "%.1f", uiState.userSettings.temperature)}",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        androidx.compose.material3.Slider(
+                            value = uiState.userSettings.temperature,
+                            onValueChange = { temp ->
+                                viewModel.setGenerationConfig(temp, uiState.userSettings.maxOutputTokens)
+                            },
+                            valueRange = 0.0f..1.5f
+                        )
                     }
                 }
 

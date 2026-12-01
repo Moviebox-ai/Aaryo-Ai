@@ -126,6 +126,8 @@ object ErrorHandler {
         }
     }
 
+    fun safeDetail(raw: String?): String? = sanitizeDetail(raw)?.take(180)
+
     /**
      * Never reflect potential API key strings into error messages.
      */

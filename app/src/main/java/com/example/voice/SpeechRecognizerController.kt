@@ -136,6 +136,13 @@ class SpeechRecognizerController(
         }
     }
 
+    fun cancel() {
+        mainHandler.post {
+            runCatching { recognizer?.cancel() }
+            _state.value = SpeechRecognitionState(isListening = false, rmsNormalized = 0f)
+        }
+    }
+
     fun destroy() {
         mainHandler.post {
             runCatching {

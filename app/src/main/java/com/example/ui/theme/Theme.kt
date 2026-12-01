@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.core.config.AppThemeMode
+import com.example.core.config.HudAccentPreset
 
 data class GemChatExtendedColors(
     val statusConnected: Color,
@@ -25,6 +26,7 @@ data class GemChatExtendedColors(
     val aiBubbleBorder: Color,
     val hudGlowCyan: Color,
     val hudElectricBlue: Color,
+    val hudViolet: Color,
     val hudAmber: Color,
     val hudGlassSurface: Color,
     val hudGlassBorder: Color,
@@ -33,11 +35,17 @@ data class GemChatExtendedColors(
 )
 
 val LocalGemChatExtendedColors = staticCompositionLocalOf {
-    DarkExtendedColors
+    DarkExtendedColors(HudAccentPreset.CYAN)
 }
 
-private val LightColorScheme = lightColorScheme(
-    primary = HudCyanLight,
+private fun buildLightColorScheme(accent: HudAccentPreset) = lightColorScheme(
+    primary = when (accent) {
+        HudAccentPreset.CYAN -> HudCyanLight
+        HudAccentPreset.ELECTRIC_BLUE -> HudBlueLight
+        HudAccentPreset.VIOLET -> Color(0xFF6D28D9)
+        HudAccentPreset.EMERALD -> Color(0xFF15803D)
+        HudAccentPreset.AMBER -> HudAmberLight
+    },
     onPrimary = HudOnCyanLight,
     primaryContainer = HudCyanContainerLight,
     onPrimaryContainer = HudOnCyanContainerLight,
@@ -45,10 +53,10 @@ private val LightColorScheme = lightColorScheme(
     onSecondary = HudOnBlueLight,
     secondaryContainer = HudBlueContainerLight,
     onSecondaryContainer = HudOnBlueContainerLight,
-    tertiary = HudAmberLight,
-    onTertiary = HudOnAmberLight,
-    tertiaryContainer = HudAmberContainerLight,
-    onTertiaryContainer = HudOnAmberContainerLight,
+    tertiary = HudVioletAccent,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFEDE9FE),
+    onTertiaryContainer = Color(0xFF2E1065),
     error = ErrorLight,
     onError = OnErrorLight,
     errorContainer = ErrorContainerLight,
@@ -68,19 +76,19 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = HudOutlineSubtleLight
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = HudCyanPrimary,
+private fun buildDarkColorScheme(accent: HudAccentPreset) = darkColorScheme(
+    primary = Color(accent.primaryHex),
     onPrimary = HudOnCyanPrimary,
     primaryContainer = HudCyanContainer,
     onPrimaryContainer = HudOnCyanContainer,
-    secondary = HudElectricBlue,
+    secondary = Color(accent.secondaryHex),
     onSecondary = HudOnElectricBlue,
     secondaryContainer = HudElectricBlueContainer,
     onSecondaryContainer = HudOnElectricBlueContainer,
-    tertiary = HudAmberAccent,
-    onTertiary = HudOnAmberAccent,
-    tertiaryContainer = HudAmberContainer,
-    onTertiaryContainer = HudOnAmberContainer,
+    tertiary = HudVioletAccent,
+    onTertiary = HudOnVioletAccent,
+    tertiaryContainer = HudVioletContainer,
+    onTertiaryContainer = HudOnVioletContainer,
     error = ErrorDark,
     onError = OnErrorDark,
     errorContainer = ErrorContainerDark,
@@ -100,45 +108,58 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = HudOutlineSubtleDark
 )
 
-private val LightExtendedColors = GemChatExtendedColors(
+private fun LightExtendedColors(accent: HudAccentPreset) = GemChatExtendedColors(
     statusConnected = StatusConnectedLight,
     statusConnectedContainer = StatusConnectedContainerLight,
     statusWarning = StatusWarningLight,
     statusWarningContainer = StatusWarningContainerLight,
-    userBubbleBackground = HudCyanLight,
+    userBubbleBackground = when (accent) {
+        HudAccentPreset.CYAN -> HudCyanLight
+        HudAccentPreset.ELECTRIC_BLUE -> HudBlueLight
+        HudAccentPreset.VIOLET -> Color(0xFF6D28D9)
+        HudAccentPreset.EMERALD -> Color(0xFF15803D)
+        HudAccentPreset.AMBER -> HudAmberLight
+    },
     userBubbleContent = HudOnCyanLight,
     aiBubbleBackground = HudLightPanel,
     aiBubbleBorder = HudOutlineLight,
-    hudGlowCyan = HudCyanLight,
-    hudElectricBlue = HudBlueLight,
+    hudGlowCyan = Color(accent.primaryHex),
+    hudElectricBlue = Color(accent.secondaryHex),
+    hudViolet = HudVioletAccent,
     hudAmber = HudAmberLight,
-    hudGlassSurface = Color(0xE8FFFFFF),
-    hudGlassBorder = Color(0x66007799),
-    hudGridLine = Color(0x14007799),
+    hudGlassSurface = Color(0xEBFFFFFF),
+    hudGlassBorder = Color(0x55007B8A),
+    hudGridLine = Color(0x14007B8A),
     isDark = false
 )
 
-private val DarkExtendedColors = GemChatExtendedColors(
-    statusConnected = StatusConnectedDark,
-    statusConnectedContainer = StatusConnectedContainerDark,
-    statusWarning = StatusWarningDark,
-    statusWarningContainer = StatusWarningContainerDark,
-    userBubbleBackground = Color(0xFF0A3A52),
-    userBubbleContent = HudTextPrimary,
-    aiBubbleBackground = Color(0xD907131D),
-    aiBubbleBorder = Color(0x5555E6FF),
-    hudGlowCyan = HudCyanPrimary,
-    hudElectricBlue = HudElectricBlue,
-    hudAmber = HudAmberAccent,
-    hudGlassSurface = Color(0xCC07131D),
-    hudGlassBorder = Color(0x4D55E6FF),
-    hudGridLine = Color(0x1455E6FF),
-    isDark = true
-)
+private fun DarkExtendedColors(accent: HudAccentPreset): GemChatExtendedColors {
+    val primaryColor = Color(accent.primaryHex)
+    val secondaryColor = Color(accent.secondaryHex)
+    return GemChatExtendedColors(
+        statusConnected = StatusConnectedDark,
+        statusConnectedContainer = StatusConnectedContainerDark,
+        statusWarning = StatusWarningDark,
+        statusWarningContainer = StatusWarningContainerDark,
+        userBubbleBackground = Color(0xFF0E2C47),
+        userBubbleContent = HudTextPrimary,
+        aiBubbleBackground = Color(0xE6101827),
+        aiBubbleBorder = primaryColor.copy(alpha = 0.35f),
+        hudGlowCyan = primaryColor,
+        hudElectricBlue = secondaryColor,
+        hudViolet = HudVioletAccent,
+        hudAmber = HudAmberAccent,
+        hudGlassSurface = Color(0xD9101827),
+        hudGlassBorder = primaryColor.copy(alpha = 0.30f),
+        hudGridLine = primaryColor.copy(alpha = 0.08f),
+        isDark = true
+    )
+}
 
 @Composable
 fun GemChatTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    accentPreset: HudAccentPreset = HudAccentPreset.CYAN,
     content: @Composable () -> Unit
 ) {
     val useDarkTheme = when (themeMode) {
@@ -147,8 +168,8 @@ fun GemChatTheme(
         AppThemeMode.DARK -> true
     }
 
-    val colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme
-    val extendedColors = if (useDarkTheme) DarkExtendedColors else LightExtendedColors
+    val colorScheme = if (useDarkTheme) buildDarkColorScheme(accentPreset) else buildLightColorScheme(accentPreset)
+    val extendedColors = if (useDarkTheme) DarkExtendedColors(accentPreset) else LightExtendedColors(accentPreset)
 
     val view = LocalView.current
     if (!view.isInEditMode) {

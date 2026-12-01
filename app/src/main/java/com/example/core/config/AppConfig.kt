@@ -13,6 +13,24 @@ enum class AppThemeMode(val storageKey: String) {
     }
 }
 
+enum class HudAccentPreset(
+    val storageKey: String,
+    val displayName: String,
+    val primaryHex: Long,
+    val secondaryHex: Long
+) {
+    CYAN("cyan", "Arc Cyan", 0xFF16D9E8, 0xFF398BFF),
+    ELECTRIC_BLUE("electric_blue", "Electric Cobalt", 0xFF398BFF, 0xFF16D9E8),
+    VIOLET("violet", "Quantum Violet", 0xFF8B5CF6, 0xFF16D9E8),
+    EMERALD("emerald", "Matrix Emerald", 0xFF22C55E, 0xFF16D9E8),
+    AMBER("amber", "Solar Amber", 0xFFFFB84D, 0xFF398BFF);
+
+    companion object {
+        fun fromStorageKey(value: String?): HudAccentPreset =
+            entries.firstOrNull { it.storageKey == value } ?: CYAN
+    }
+}
+
 enum class AssistantLanguage(
     val storageKey: String,
     val displayName: String,
@@ -124,13 +142,18 @@ object AppConfig {
 
 data class UserSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val accentPreset: HudAccentPreset = HudAccentPreset.CYAN,
     val selectedModelId: String = AppConstants.DEFAULT_MODEL_ID,
     val customProxyBaseUrl: String = "",
     val language: AssistantLanguage = AssistantLanguage.BILINGUAL,
     val speechSpeed: Float = 1.0f,
     val autoSpeakReplies: Boolean = true,
     val soundEffectsEnabled: Boolean = true,
-    val personalityMode: AiPersonalityMode = AiPersonalityMode.JARVIS
+    val personalityMode: AiPersonalityMode = AiPersonalityMode.JARVIS,
+    val temperature: Float = 0.7f,
+    val maxOutputTokens: Int = 2048,
+    val customSystemInstruction: String = "",
+    val hasCompletedOnboarding: Boolean = false
 ) {
     val effectiveBaseUrl: String
         get() = customProxyBaseUrl.takeIf { it.isNotBlank() }?.let { url ->

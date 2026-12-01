@@ -3,10 +3,13 @@ package com.example.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.core.config.AiPersonalityMode
 import com.example.core.config.ApiConnectionStatus
 import com.example.core.config.AppConfig
 import com.example.core.config.AppThemeMode
+import com.example.core.config.AssistantLanguage
 import com.example.core.config.GeminiModelOption
+import com.example.core.config.HudAccentPreset
 import com.example.core.config.UserSettings
 import com.example.domain.repository.ApiKeyRepository
 import com.example.domain.repository.GeminiRepository
@@ -63,9 +66,39 @@ class SettingsViewModel(
         }
     }
 
+    fun setAccentPreset(preset: HudAccentPreset) {
+        viewModelScope.launch {
+            settingsRepository.setAccentPreset(preset)
+        }
+    }
+
     fun setSelectedModel(modelId: String) {
         viewModelScope.launch {
             settingsRepository.setSelectedModel(modelId)
+        }
+    }
+
+    fun setLanguage(language: AssistantLanguage) {
+        viewModelScope.launch {
+            settingsRepository.setLanguage(language)
+        }
+    }
+
+    fun setPersonalityMode(mode: AiPersonalityMode) {
+        viewModelScope.launch {
+            settingsRepository.setPersonalityMode(mode)
+        }
+    }
+
+    fun setGenerationConfig(temperature: Float, maxOutputTokens: Int) {
+        viewModelScope.launch {
+            settingsRepository.setGenerationConfig(temperature, maxOutputTokens)
+        }
+    }
+
+    fun setSoundEffectsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setSoundEffectsEnabled(enabled)
         }
     }
 

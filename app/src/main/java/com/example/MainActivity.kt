@@ -25,7 +25,10 @@ class MainActivity : ComponentActivity() {
             val userSettings by appContainer.settingsRepository.userSettings
                 .collectAsStateWithLifecycle(initialValue = UserSettings())
 
-            GemChatTheme(themeMode = userSettings.themeMode) {
+            GemChatTheme(
+                themeMode = userSettings.themeMode,
+                accentPreset = userSettings.accentPreset
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

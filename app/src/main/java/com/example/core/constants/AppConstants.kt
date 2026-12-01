@@ -19,6 +19,8 @@ object AppConstants {
     const val KEYSTORE_KEY_ALIAS = "gemchat_gemini_api_key_aes256"
 
     const val DATASTORE_NAME = "gemchat_app_settings"
+    const val AUTH_DATASTORE_NAME = "aaryo_auth_session"
+    const val ROOM_DATABASE_NAME = "aaryo_jarvis_db"
     const val CHAT_HISTORY_FILE = "aaryo_chat_history.json"
     const val NOTES_FILE = "aaryo_local_notes.json"
     const val REMINDERS_FILE = "aaryo_local_reminders.json"
@@ -27,9 +29,17 @@ object AppConstants {
     const val MIN_API_KEY_LENGTH = 20
 
     // Navigation Route IDs
+    const val ROUTE_SPLASH = "splash"
+    const val ROUTE_WELCOME = "welcome"
+    const val ROUTE_ONBOARDING = "onboarding"
+    const val ROUTE_LOGIN = "login"
+    const val ROUTE_SIGNUP = "signup"
+    const val ROUTE_PROFILE_SETUP = "profile_setup"
+
     const val ROUTE_HOME = "home_dashboard"
     const val ROUTE_CHAT = "chat"
     const val ROUTE_VOICE = "voice_assistant"
+    const val ROUTE_AGENTS = "ai_agents"
     const val ROUTE_TOOLS = "command_center"
     const val ROUTE_API_KEY_SETTINGS = "api_key_settings"
     const val ROUTE_APP_SETTINGS = "app_settings"
