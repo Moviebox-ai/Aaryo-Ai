@@ -39,6 +39,16 @@ class GeminiRepositoryImpl(
     override suspend fun generateReply(
         conversationHistory: List<ChatMessage>,
         modelId: String
+    ): GeminiResult<GeminiGenerationReply> = generateReplyWithInstruction(
+        conversationHistory = conversationHistory,
+        modelId = modelId,
+        additionalInstruction = null
+    )
+
+    override suspend fun generateReplyWithInstruction(
+        conversationHistory: List<ChatMessage>,
+        modelId: String,
+        additionalInstruction: String?
     ): GeminiResult<GeminiGenerationReply> {
         val apiKey = apiKeyRepository.getApiKey()
         val settings = settingsRepository.userSettings.first()
@@ -52,10 +62,14 @@ class GeminiRepositoryImpl(
         val cleanModelId = AppConfig.normalizeModelId(modelId)
         val baseUrl = settings.effectiveBaseUrl
         val key = apiKey.orEmpty()
+        val combinedAddon = listOfNotNull(
+            settings.customSystemInstruction.takeIf { it.isNotBlank() },
+            additionalInstruction?.takeIf { it.isNotBlank() }
+        ).joinToString("\n\n").takeIf { it.isNotBlank() }
         val systemPrompt = AaryoPersonality.buildSystemInstruction(
             personality = settings.personalityMode,
             language = settings.language,
-            toolOverridePrompt = settings.customSystemInstruction.takeIf { it.isNotBlank() }
+            toolOverridePrompt = combinedAddon
         )
 
         var result = remoteDataSource.generateContent(

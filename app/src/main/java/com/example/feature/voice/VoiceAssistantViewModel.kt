@@ -3,11 +3,15 @@ package com.example.feature.voice
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.ai.AaryoPersonality
 import com.example.core.config.AssistantLanguage
 import com.example.core.config.UserSettings
+import com.example.core.error.AppError
 import com.example.core.error.ErrorHandler
 import com.example.core.network.NetworkConnectivityMonitor
+import com.example.data.local.LocalNote
+import com.example.data.local.LocalNotesStore
+import com.example.data.local.LocalReminder
+import com.example.data.local.LocalRemindersStore
 import com.example.database.UsageStatsRepository
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.GeminiResult
@@ -17,6 +21,7 @@ import com.example.domain.repository.SettingsRepository
 import com.example.voice.SoundEffectsPlayer
 import com.example.voice.SpeechRecognizerController
 import com.example.voice.TextToSpeechController
+import com.example.voice.VoiceTaskExecutor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +42,8 @@ data class VoiceInteractionEntry(
     val id: String = UUID.randomUUID().toString(),
     val userTranscript: String,
     val assistantReply: String,
+    val executedActionTitle: String? = null,
+    val executedActionSucceeded: Boolean = true,
     val timestampMillis: Long = System.currentTimeMillis()
 )
 
@@ -47,16 +54,24 @@ data class VoiceAssistantUiState(
     val settings: UserSettings = UserSettings(),
     val audioLevel: Float = 0f,
     val partialTranscript: String = "",
+    val commandInput: String = "",
     val lastTranscript: String = "",
-    val lastReply: String = "Tap the Neural Core and speak in Hindi or English.",
+    val lastReply: String = "Tap the Neural Core and say a command—e.g. 'Open YouTube', 'Save note...', 'Remind me...', 'Battery status', or any AI question.",
+    val lastActionBadge: String? = null,
+    val lastActionSucceeded: Boolean = true,
     val errorText: String? = null,
-    val history: List<VoiceInteractionEntry> = emptyList()
+    val history: List<VoiceInteractionEntry> = emptyList(),
+    val notes: List<LocalNote> = emptyList(),
+    val reminders: List<LocalReminder> = emptyList()
 )
 
 class VoiceAssistantViewModel(
     private val speechController: SpeechRecognizerController,
     private val ttsController: TextToSpeechController,
     private val soundEffectsPlayer: SoundEffectsPlayer,
+    private val voiceTaskExecutor: VoiceTaskExecutor,
+    private val notesStore: LocalNotesStore,
+    private val remindersStore: LocalRemindersStore,
     private val geminiRepository: GeminiRepository,
     private val settingsRepository: SettingsRepository,
     private val usageStatsRepository: UsageStatsRepository,
@@ -79,6 +94,16 @@ class VoiceAssistantViewModel(
         viewModelScope.launch {
             connectivityMonitor.observeConnectivity().collect { online ->
                 _uiState.update { it.copy(isOnline = online) }
+            }
+        }
+        viewModelScope.launch {
+            notesStore.notes.collect { list ->
+                _uiState.update { it.copy(notes = list) }
+            }
+        }
+        viewModelScope.launch {
+            remindersStore.reminders.collect { list ->
+                _uiState.update { it.copy(reminders = list) }
             }
         }
         viewModelScope.launch {
@@ -119,7 +144,7 @@ class VoiceAssistantViewModel(
         speechController.startListening(
             language = settings.language,
             onFinalResult = { transcript ->
-                handleRecognizedSpeech(transcript)
+                executeVoiceCommand(transcript)
             },
             onError = { message ->
                 _uiState.update {
@@ -148,6 +173,116 @@ class VoiceAssistantViewModel(
         _uiState.update { it.copy(phase = VoiceSessionPhase.IDLE) }
     }
 
+    fun onCommandInputChanged(text: String) {
+        _uiState.update { it.copy(commandInput = text) }
+    }
+
+    fun submitTypedCommand() {
+        val command = _uiState.value.commandInput.trim()
+        if (command.isEmpty()) return
+        _uiState.update { it.copy(commandInput = "") }
+        executeVoiceCommand(command)
+    }
+
+    fun executeVoiceCommand(rawCommand: String) {
+        val clean = rawCommand.trim()
+        if (clean.isEmpty()) {
+            _uiState.update { it.copy(phase = VoiceSessionPhase.IDLE) }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                phase = VoiceSessionPhase.PROCESSING,
+                lastTranscript = clean,
+                partialTranscript = "",
+                errorText = null
+            )
+        }
+
+        activeQueryJob?.cancel()
+        activeQueryJob = viewModelScope.launch {
+            val settings = _uiState.value.settings
+
+            // Stage A: Fast deterministic local command execution (works offline too)
+            val localExecution = voiceTaskExecutor.tryExecuteDirectCommand(clean)
+            if (localExecution != null) {
+                soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
+                recordInteraction(
+                    transcript = clean,
+                    reply = localExecution.spokenReply,
+                    actionTitle = localExecution.actionTitle,
+                    actionSucceeded = localExecution.succeeded
+                )
+                speakIfEnabled(localExecution.spokenReply)
+                runCatching { usageStatsRepository.recordVoiceCommand() }
+                return@launch
+            }
+
+            runCatching { usageStatsRepository.recordVoiceCommand() }
+
+            // Stage B: Natural-language understanding & tool routing via Gemini
+            val userMsg = ChatMessage(role = MessageRole.USER, content = clean)
+            geminiRepository.appendMessage(userMsg)
+            val result = geminiRepository.generateReplyWithInstruction(
+                conversationHistory = geminiRepository.messages.value,
+                modelId = settings.selectedModelId,
+                additionalInstruction = VoiceTaskExecutor.VOICE_AGENT_SYSTEM_ADDON
+            )
+
+            when (result) {
+                is GeminiResult.Success -> {
+                    val outcome = voiceTaskExecutor.processGeminiResponse(result.data.text)
+                    geminiRepository.appendMessage(
+                        ChatMessage(
+                            role = MessageRole.MODEL,
+                            content = outcome.spokenReply,
+                            modelId = result.data.modelId
+                        )
+                    )
+                    soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
+                    recordInteraction(
+                        transcript = clean,
+                        reply = outcome.spokenReply,
+                        actionTitle = outcome.actionTitle,
+                        actionSucceeded = outcome.succeeded
+                    )
+                    speakIfEnabled(outcome.spokenReply)
+                }
+                is GeminiResult.Failure -> {
+                    val friendly = when (result.error) {
+                        is AppError.MissingApiKey ->
+                            "Local device tasks (notes, reminders, math, telemetry, opening apps) work offline anytime. Add your Gemini API key in Settings for conversational AI replies."
+                        is AppError.NoInternet ->
+                            "No internet connection detected. Offline voice tasks still work—reconnect for Gemini AI replies."
+                        else -> ErrorHandler.safeDetail(result.error.technicalDetail)
+                            ?: "Unable to reach Gemini right now. Please try again."
+                    }
+                    _uiState.update {
+                        it.copy(
+                            phase = VoiceSessionPhase.ERROR,
+                            lastReply = friendly,
+                            lastActionBadge = null,
+                            errorText = friendly
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun deleteNote(id: String) {
+        notesStore.deleteNote(id)
+    }
+
+    fun toggleReminder(id: String) {
+        remindersStore.toggleCompleted(id)
+    }
+
+    fun deleteReminder(id: String) {
+        remindersStore.deleteReminder(id)
+    }
+
     fun setLanguage(language: AssistantLanguage) {
         viewModelScope.launch {
             settingsRepository.setLanguage(language)
@@ -166,81 +301,26 @@ class VoiceAssistantViewModel(
         }
     }
 
-    private fun handleRecognizedSpeech(transcript: String) {
-        val clean = transcript.trim()
-        if (clean.isEmpty()) {
-            _uiState.update { it.copy(phase = VoiceSessionPhase.IDLE) }
-            return
-        }
-
-        if (AaryoPersonality.isHelloAaryoGreeting(clean)) {
-            val greetingReply = "Hello. Aaryo AI is online and ready to assist you."
-            recordInteraction(clean, greetingReply)
-            speakIfEnabled(greetingReply)
-            return
-        }
-
-        _uiState.update {
-            it.copy(
-                phase = VoiceSessionPhase.PROCESSING,
-                lastTranscript = clean,
-                errorText = null
-            )
-        }
-
-        activeQueryJob?.cancel()
-        activeQueryJob = viewModelScope.launch {
-            usageStatsRepository.recordVoiceCommand()
-            val settings = _uiState.value.settings
-            val userMsg = ChatMessage(role = MessageRole.USER, content = clean)
-            geminiRepository.appendMessage(userMsg)
-            val result = geminiRepository.generateReply(
-                conversationHistory = geminiRepository.messages.value,
-                modelId = settings.selectedModelId
-            )
-
-            when (result) {
-                is GeminiResult.Success -> {
-                    val replyText = result.data.text
-                    geminiRepository.appendMessage(
-                        ChatMessage(
-                            role = MessageRole.MODEL,
-                            content = replyText,
-                            modelId = result.data.modelId
-                        )
-                    )
-                    soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
-                    recordInteraction(clean, replyText)
-                    speakIfEnabled(replyText)
-                }
-                is GeminiResult.Failure -> {
-                    val friendly = when (result.error) {
-                        is com.example.core.error.AppError.MissingApiKey ->
-                            "Please configure your Gemini API key in Settings to use voice AI."
-                        is com.example.core.error.AppError.NoInternet ->
-                            "No internet connection detected. Please reconnect and try again."
-                        else -> ErrorHandler.safeDetail(result.error.technicalDetail)
-                            ?: "Unable to reach Gemini right now. Please try again."
-                    }
-                    _uiState.update {
-                        it.copy(
-                            phase = VoiceSessionPhase.ERROR,
-                            lastReply = friendly,
-                            errorText = friendly
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun recordInteraction(transcript: String, reply: String) {
+    private fun recordInteraction(
+        transcript: String,
+        reply: String,
+        actionTitle: String?,
+        actionSucceeded: Boolean
+    ) {
         _uiState.update { state ->
             state.copy(
                 lastTranscript = transcript,
                 lastReply = reply,
-                history = (listOf(VoiceInteractionEntry(userTranscript = transcript, assistantReply = reply)) + state.history)
-                    .take(20)
+                lastActionBadge = actionTitle,
+                lastActionSucceeded = actionSucceeded,
+                history = (listOf(
+                    VoiceInteractionEntry(
+                        userTranscript = transcript,
+                        assistantReply = reply,
+                        executedActionTitle = actionTitle,
+                        executedActionSucceeded = actionSucceeded
+                    )
+                ) + state.history).take(20)
             )
         }
     }
@@ -269,6 +349,9 @@ class VoiceAssistantViewModel(
             speechController: SpeechRecognizerController,
             ttsController: TextToSpeechController,
             soundEffectsPlayer: SoundEffectsPlayer,
+            voiceTaskExecutor: VoiceTaskExecutor,
+            notesStore: LocalNotesStore,
+            remindersStore: LocalRemindersStore,
             geminiRepository: GeminiRepository,
             settingsRepository: SettingsRepository,
             usageStatsRepository: UsageStatsRepository,
@@ -280,6 +363,9 @@ class VoiceAssistantViewModel(
                     speechController = speechController,
                     ttsController = ttsController,
                     soundEffectsPlayer = soundEffectsPlayer,
+                    voiceTaskExecutor = voiceTaskExecutor,
+                    notesStore = notesStore,
+                    remindersStore = remindersStore,
                     geminiRepository = geminiRepository,
                     settingsRepository = settingsRepository,
                     usageStatsRepository = usageStatsRepository,

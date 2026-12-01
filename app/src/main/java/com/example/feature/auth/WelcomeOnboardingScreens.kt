@@ -221,9 +221,9 @@ fun OnboardingScreen(
             icon = Icons.Rounded.AutoAwesome
         ),
         OnboardingPageData(
-            badge = "02 // VOICE & AGENTS",
+            badge = "02 // VOICE TASK AI",
             title = "Hindi & English Voice Control",
-            description = "Tap the glowing AI Core to speak naturally in Hindi, English, or Hinglish. Launch apps, inspect telemetry, and run approved agent tasks.",
+            description = "Tap the glowing AI Core to speak naturally in Hindi, English, or Hinglish. Open apps, check battery & RAM, save notes, set reminders, and run tasks hands-free.",
             icon = Icons.Rounded.GraphicEq
         ),
         OnboardingPageData(

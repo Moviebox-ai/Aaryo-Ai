@@ -27,6 +27,7 @@ import com.example.domain.usecase.ValidateApiKeyUseCase
 import com.example.voice.SoundEffectsPlayer
 import com.example.voice.SpeechRecognizerController
 import com.example.voice.TextToSpeechController
+import com.example.voice.VoiceTaskExecutor
 
 /**
  * Clean constructor-injection dependency container assembling Core, Data, Domain,
@@ -47,6 +48,7 @@ interface AppContainer {
     val speechRecognizerController: SpeechRecognizerController
     val textToSpeechController: TextToSpeechController
     val soundEffectsPlayer: SoundEffectsPlayer
+    val voiceTaskExecutor: VoiceTaskExecutor
     val sendMessageUseCase: SendMessageUseCase
     val validateApiKeyUseCase: ValidateApiKeyUseCase
 }
@@ -118,6 +120,15 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val soundEffectsPlayer: SoundEffectsPlayer by lazy {
         SoundEffectsPlayer()
+    }
+
+    override val voiceTaskExecutor: VoiceTaskExecutor by lazy {
+        VoiceTaskExecutor(
+            deviceController = deviceController,
+            notesStore = localNotesStore,
+            remindersStore = localRemindersStore,
+            usageStatsRepository = usageStatsRepository
+        )
     }
 
     override val settingsRepository: SettingsRepository by lazy {

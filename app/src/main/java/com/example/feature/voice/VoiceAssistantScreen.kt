@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,16 +16,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -53,6 +72,7 @@ import com.example.ui.components.HudSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalGemChatExtendedColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceAssistantScreen(
     viewModel: VoiceAssistantViewModel,
@@ -83,9 +103,9 @@ fun VoiceAssistantScreen(
     }
 
     val statusLabel = when (uiState.phase) {
-        VoiceSessionPhase.IDLE -> "TAP-TO-TALK STANDBY"
-        VoiceSessionPhase.LISTENING -> "LISTENING — ACTIVE MIC"
-        VoiceSessionPhase.PROCESSING -> "PROCESSING VIA GEMINI…"
+        VoiceSessionPhase.IDLE -> "TAP-TO-TALK • VOICE TASKS READY"
+        VoiceSessionPhase.LISTENING -> "LISTENING — SPEAK COMMAND"
+        VoiceSessionPhase.PROCESSING -> "EXECUTING VIA AARYO…"
         VoiceSessionPhase.SPEAKING -> "VOCALIZING REPLY…"
         VoiceSessionPhase.ERROR -> "ATTENTION REQUIRED"
     }
@@ -124,8 +144,8 @@ fun VoiceAssistantScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
-                title = "Voice Interface",
-                subtitle = "HINDI & ENGLISH • ON-DEMAND MIC"
+                title = "Voice Command Core",
+                subtitle = "HINDI & ENGLISH • ON-DEMAND TASK AI"
             )
 
             Box(
@@ -135,7 +155,8 @@ fun VoiceAssistantScreen(
                 LazyColumn(
                     modifier = Modifier
                         .widthIn(max = 720.dp)
-                        .fillMaxSize(),
+                        .fillMaxSize()
+                        .testTag("voice_screen_list"),
                     contentPadding = PaddingValues(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -153,7 +174,7 @@ fun VoiceAssistantScreen(
                                 JarvisAIVisualizer(
                                     state = coreState,
                                     audioLevel = uiState.audioLevel,
-                                    size = 200.dp,
+                                    size = 196.dp,
                                     centerLabel = if (uiState.phase == VoiceSessionPhase.LISTENING) "MIC ON" else "AARYO",
                                     contentDesc = "Tap to start or stop voice listening",
                                     onClick = handleCoreTap,
@@ -215,7 +236,7 @@ fun VoiceAssistantScreen(
 
                                 if (permissionDenied) {
                                     Text(
-                                        text = "Microphone permission is required for speech recognition. Tap 'Tap to Speak' to allow access.",
+                                        text = "Microphone permission is required for voice commands. Tap 'Tap to Speak' to allow access.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center
@@ -233,7 +254,7 @@ fun VoiceAssistantScreen(
                         }
                     }
 
-                    // Transcript & Reply Card
+                    // Transcript, Executed Action Badge & Reply Card
                     item {
                         JarvisGlassCard {
                             Column(
@@ -242,10 +263,48 @@ fun VoiceAssistantScreen(
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                uiState.lastActionBadge?.let { badge ->
+                                    val badgeColor = if (uiState.lastActionSucceeded) {
+                                        extended.statusConnected
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = badgeColor.copy(alpha = 0.14f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                                .testTag("voice_action_badge"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (uiState.lastActionSucceeded) {
+                                                    Icons.Rounded.CheckCircle
+                                                } else {
+                                                    Icons.Rounded.ErrorOutline
+                                                },
+                                                contentDescription = null,
+                                                tint = badgeColor,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "TASK: $badge",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = JetBrainsMonoFontFamily
+                                                ),
+                                                color = badgeColor
+                                            )
+                                        }
+                                    }
+                                }
+
                                 val shownTranscript = uiState.partialTranscript.ifBlank { uiState.lastTranscript }
                                 if (shownTranscript.isNotBlank()) {
                                     Text(
-                                        text = "TRANSCRIPT",
+                                        text = "COMMAND",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = JetBrainsMonoFontFamily,
                                             letterSpacing = 1.sp
@@ -267,15 +326,171 @@ fun VoiceAssistantScreen(
                                 )
                                 Text(
                                     text = uiState.lastReply,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.testTag("voice_last_reply")
                                 )
+                            }
+                        }
+                    }
+
+                    // Direct Command Input & Quick Voice Protocols
+                    item {
+                        HudSectionHeader(index = "01", title = "VOICE & DIRECT COMMANDS")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        JarvisGlassCard {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = uiState.commandInput,
+                                        onValueChange = viewModel::onCommandInputChanged,
+                                        label = { Text("Speak or type a task command") },
+                                        placeholder = { Text("e.g. Open YouTube, Save note..., Calculate 24*7") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("voice_command_input")
+                                    )
+                                    FilledIconButton(
+                                        onClick = { viewModel.submitTypedCommand() },
+                                        enabled = uiState.commandInput.isNotBlank(),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("voice_command_submit")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = "Run command"
+                                        )
+                                    }
+                                }
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Check battery and storage") },
+                                        label = { Text("Battery & Storage") },
+                                        leadingIcon = { Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Open settings") },
+                                        label = { Text("Open Settings") },
+                                        leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Open alarms") },
+                                        label = { Text("Alarms") },
+                                        leadingIcon = { Icon(Icons.Rounded.Alarm, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Read my notes") },
+                                        label = { Text("Read Notes") }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Show reminders") },
+                                        label = { Text("Reminders") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Voice-created Notes & Reminders (shown when created)
+                    if (uiState.notes.isNotEmpty() || uiState.reminders.isNotEmpty()) {
+                        item {
+                            HudSectionHeader(index = "02", title = "SAVED BY VOICE")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (uiState.notes.isNotEmpty()) {
+                                    JarvisGlassCard {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text("Voice Notes", style = MaterialTheme.typography.titleSmall)
+                                            uiState.notes.take(5).forEach { note ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(note.title, style = MaterialTheme.typography.labelLarge)
+                                                        if (note.content.isNotBlank()) {
+                                                            Text(
+                                                                note.content,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                    IconButton(onClick = { viewModel.deleteNote(note.id) }) {
+                                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete note")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (uiState.reminders.isNotEmpty()) {
+                                    JarvisGlassCard {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text("Voice Reminders", style = MaterialTheme.typography.titleSmall)
+                                            uiState.reminders.take(5).forEach { rem ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Checkbox(
+                                                        checked = rem.isCompleted,
+                                                        onCheckedChange = { viewModel.toggleReminder(rem.id) }
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = rem.title,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            textDecoration = if (rem.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                                        )
+                                                        if (rem.scheduleHint.isNotBlank()) {
+                                                            Text(
+                                                                text = rem.scheduleHint,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                    IconButton(onClick = { viewModel.deleteReminder(rem.id) }) {
+                                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete reminder")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
                     // Voice Settings Card
                     item {
-                        HudSectionHeader(index = "01", title = "VOICE CALIBRATION")
+                        HudSectionHeader(index = "03", title = "VOICE CALIBRATION")
                         Spacer(modifier = Modifier.height(8.dp))
                         JarvisGlassCard {
                             Column(
@@ -311,7 +526,7 @@ fun VoiceAssistantScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Auto-Speak Gemini Replies", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Auto-Speak Replies", style = MaterialTheme.typography.bodyMedium)
                                     Switch(
                                         checked = uiState.settings.autoSpeakReplies,
                                         onCheckedChange = { viewModel.setAutoSpeak(it) }
@@ -328,7 +543,7 @@ fun VoiceAssistantScreen(
 
                     if (uiState.history.isNotEmpty()) {
                         item {
-                            HudSectionHeader(index = "02", title = "VOICE HISTORY")
+                            HudSectionHeader(index = "04", title = "COMMAND HISTORY")
                         }
                         items(uiState.history, key = { it.id }) { entry ->
                             JarvisGlassCard(cornerRadius = 14.dp) {
@@ -338,11 +553,31 @@ fun VoiceAssistantScreen(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
-                                        text = "You: ${entry.userTranscript}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "You: ${entry.userTranscript}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        entry.executedActionTitle?.let { tag ->
+                                            Text(
+                                                text = tag,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = JetBrainsMonoFontFamily
+                                                ),
+                                                color = if (entry.executedActionSucceeded) {
+                                                    extended.statusConnected
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                }
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = entry.assistantReply,
                                         style = MaterialTheme.typography.bodySmall,

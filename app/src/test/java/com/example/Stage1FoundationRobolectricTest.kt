@@ -2,7 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -33,8 +33,6 @@ import com.example.domain.model.MessageStatus
 import com.example.domain.repository.ApiKeyRepository
 import com.example.domain.repository.GeminiRepository
 import com.example.domain.repository.SettingsRepository
-import com.example.feature.agents.AgentCenterScreen
-import com.example.feature.agents.AgentCenterViewModel
 import com.example.feature.auth.AuthViewModel
 import com.example.feature.auth.LoginScreen
 import com.example.feature.auth.WelcomeScreen
@@ -46,6 +44,7 @@ import com.example.ui.theme.GemChatTheme
 import com.example.voice.SoundEffectsPlayer
 import com.example.voice.SpeechRecognizerController
 import com.example.voice.TextToSpeechController
+import com.example.voice.VoiceTaskExecutor
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
@@ -58,6 +57,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -84,6 +84,8 @@ class Stage1FoundationRobolectricTest {
         moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
         database = Room.inMemoryDatabaseBuilder(context, AaryoDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
             .build()
         usageStatsRepository = UsageStatsRepository(
             usageDao = database.dailyUsageDao(),
@@ -142,6 +144,48 @@ class Stage1FoundationRobolectricTest {
         assertEquals(1, usageStatsRepository.observeUnreadCount().first())
         usageStatsRepository.markAllNotificationsRead()
         assertEquals(0, usageStatsRepository.observeUnreadCount().first())
+    }
+
+    @Test
+    fun `voice task executor runs notes reminders math telemetry and ai action tags`() = runTest {
+        val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
+        val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
+        val executor = VoiceTaskExecutor(
+            deviceController = DeviceController(context),
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            usageStatsRepository = usageStatsRepository
+        )
+
+        val noteRes = executor.tryExecuteDirectCommand("Save note Buy milk and coffee")
+        assertNotNull(noteRes)
+        assertTrue(noteRes!!.succeeded)
+        assertEquals(1, notesStore.notes.value.size)
+
+        val remRes = executor.tryExecuteDirectCommand("Remind me to call Alex at 6 PM")
+        assertNotNull(remRes)
+        assertTrue(remRes!!.succeeded)
+        assertEquals(1, remindersStore.reminders.value.size)
+        assertEquals("6 PM", remindersStore.reminders.value.first().scheduleHint)
+
+        val mathRes = executor.tryExecuteDirectCommand("Calculate (12 * 3) + 6")
+        assertNotNull(mathRes)
+        assertTrue(mathRes!!.spokenReply.contains("42"))
+
+        val telemetryRes = executor.tryExecuteDirectCommand("Check battery and storage")
+        assertNotNull(telemetryRes)
+        assertTrue(telemetryRes!!.succeeded)
+        assertTrue(telemetryRes.spokenReply.contains("RAM"))
+
+        val aiTagged = executor.processGeminiResponse(
+            "Sure, I saved that note for you.\n[[ACTION:SAVE_NOTE|Meeting|Prepare architecture slides]]"
+        )
+        assertTrue(aiTagged.succeeded)
+        assertFalse(aiTagged.spokenReply.contains("[[ACTION:"))
+        assertEquals(2, notesStore.notes.value.size)
+
+        val today = usageStatsRepository.observeTodayUsage().first()
+        assertEquals(5, today?.agentActions)
     }
 
     @Test
@@ -209,7 +253,6 @@ class Stage1FoundationRobolectricTest {
                     viewModel = vm,
                     onOpenChat = { chatOpened = true },
                     onOpenVoice = {},
-                    onOpenAgents = {},
                     onOpenApiKey = {},
                     onOpenSettings = {},
                     onEditProfile = {},
@@ -226,41 +269,22 @@ class Stage1FoundationRobolectricTest {
     }
 
     @Test
-    fun `agent center evaluates expressions offline and updates UI`() {
-        val deviceController = DeviceController(context)
-        val vm = AgentCenterViewModel(
-            deviceController = deviceController,
-            notesStore = LocalNotesStore(context, moshi),
-            remindersStore = LocalRemindersStore(context, moshi),
-            geminiRepository = FakeStage1GeminiRepository(),
-            settingsRepository = FakeStage1SettingsRepository(),
+    fun `voice assistant screen executes voice task command and displays result`() {
+        val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
+        val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
+        val executor = VoiceTaskExecutor(
+            deviceController = DeviceController(context),
+            notesStore = notesStore,
+            remindersStore = remindersStore,
             usageStatsRepository = usageStatsRepository
         )
-
-        composeTestRule.setContent {
-            GemChatTheme(themeMode = AppThemeMode.DARK) {
-                AgentCenterScreen(viewModel = vm, deviceController = deviceController)
-            }
-        }
-
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_center_screen").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("agent_center_list").performScrollToIndex(3)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_math_input").performTextInput("(12 * 3) + 6")
-        composeTestRule.onNodeWithTag("agent_math_eval_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_math_result")
-            .assertIsDisplayed()
-            .assertTextEquals("Result: 42")
-    }
-
-    @Test
-    fun `voice assistant screen renders tap-to-talk core and privacy notice`() {
         val vm = VoiceAssistantViewModel(
             speechController = SpeechRecognizerController(context),
             ttsController = TextToSpeechController(context),
             soundEffectsPlayer = SoundEffectsPlayer(),
+            voiceTaskExecutor = executor,
+            notesStore = notesStore,
+            remindersStore = remindersStore,
             geminiRepository = FakeStage1GeminiRepository(),
             settingsRepository = FakeStage1SettingsRepository(),
             usageStatsRepository = usageStatsRepository,
@@ -277,6 +301,19 @@ class Stage1FoundationRobolectricTest {
         composeTestRule.onNodeWithTag("voice_assistant_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("voice_core_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("voice_tap_to_talk_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("voice_screen_list").performScrollToIndex(2)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("voice_command_input").performTextInput("Calculate (12 * 3) + 6")
+        composeTestRule.onNodeWithTag("voice_command_submit").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            vm.uiState.value.lastActionBadge != null
+        }
+
+        composeTestRule.onNodeWithTag("voice_screen_list").performScrollToIndex(1)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("voice_action_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_last_reply").assertTextContains("42", substring = true)
     }
 
     private fun alwaysOnlineMonitor(): NetworkConnectivityMonitor = object : NetworkConnectivityMonitor {

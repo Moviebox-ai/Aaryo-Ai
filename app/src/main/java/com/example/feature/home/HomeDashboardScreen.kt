@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -79,7 +78,6 @@ fun HomeDashboardScreen(
     viewModel: HomeViewModel,
     onOpenChat: () -> Unit,
     onOpenVoice: () -> Unit,
-    onOpenAgents: () -> Unit,
     onOpenApiKey: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditProfile: () -> Unit,
@@ -257,7 +255,7 @@ fun HomeDashboardScreen(
                             )
 
                             Text(
-                                text = "Tap the Neural Core for instant voice commands",
+                                text = "Tap the Neural Core to speak commands or execute tasks",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -354,17 +352,17 @@ fun HomeDashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         QuickModuleCard(
-                            title = "Voice Core",
+                            title = "Voice Tasks",
                             subtitle = uiState.settings.language.displayName,
                             icon = Icons.Rounded.GraphicEq,
                             onClick = onOpenVoice,
                             modifier = Modifier.weight(1f)
                         )
                         QuickModuleCard(
-                            title = "AI Agents",
-                            subtitle = "Tools & Actions",
-                            icon = Icons.Rounded.SmartToy,
-                            onClick = onOpenAgents,
+                            title = "AI Chat",
+                            subtitle = "Gemini Core",
+                            icon = Icons.AutoMirrored.Rounded.Chat,
+                            onClick = onOpenChat,
                             modifier = Modifier.weight(1f)
                         )
                         QuickModuleCard(
@@ -397,7 +395,7 @@ fun HomeDashboardScreen(
                         )
                         StatMetricCard(
                             value = uiState.todayUsage.agentActions.toString(),
-                            label = "Agent Runs",
+                            label = "Tasks Run",
                             modifier = Modifier.weight(1f)
                         )
                     }

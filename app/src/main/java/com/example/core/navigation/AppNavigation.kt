@@ -12,11 +12,9 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,8 +29,6 @@ import com.example.core.constants.AppConstants
 import com.example.core.di.AppContainer
 import com.example.designsystem.JarvisBottomNavigation
 import com.example.designsystem.JarvisNavDestination
-import com.example.feature.agents.AgentCenterScreen
-import com.example.feature.agents.AgentCenterViewModel
 import com.example.feature.auth.AuthViewModel
 import com.example.feature.auth.LoginScreen
 import com.example.feature.auth.OnboardingScreen
@@ -78,13 +74,6 @@ fun AppNavigation(appContainer: AppContainer) {
             selectedIcon = Icons.Rounded.Mic,
             unselectedIcon = Icons.Outlined.MicNone,
             testTag = "nav_tab_voice"
-        ),
-        JarvisNavDestination(
-            route = AppConstants.ROUTE_AGENTS,
-            label = "Agents",
-            selectedIcon = Icons.Rounded.SmartToy,
-            unselectedIcon = Icons.Outlined.SmartToy,
-            testTag = "nav_tab_agents"
         ),
         JarvisNavDestination(
             route = AppConstants.ROUTE_APP_SETTINGS,
@@ -270,7 +259,6 @@ fun AppNavigation(appContainer: AppContainer) {
                     viewModel = homeViewModel,
                     onOpenChat = { navigateToMainTab(AppConstants.ROUTE_CHAT) },
                     onOpenVoice = { navigateToMainTab(AppConstants.ROUTE_VOICE) },
-                    onOpenAgents = { navigateToMainTab(AppConstants.ROUTE_AGENTS) },
                     onOpenApiKey = { navController.navigate(AppConstants.ROUTE_API_KEY_SETTINGS) },
                     onOpenSettings = { navigateToMainTab(AppConstants.ROUTE_APP_SETTINGS) },
                     onEditProfile = { navController.navigate(AppConstants.ROUTE_PROFILE_SETUP) },
@@ -309,6 +297,9 @@ fun AppNavigation(appContainer: AppContainer) {
                         speechController = appContainer.speechRecognizerController,
                         ttsController = appContainer.textToSpeechController,
                         soundEffectsPlayer = appContainer.soundEffectsPlayer,
+                        voiceTaskExecutor = appContainer.voiceTaskExecutor,
+                        notesStore = appContainer.localNotesStore,
+                        remindersStore = appContainer.localRemindersStore,
                         geminiRepository = appContainer.geminiRepository,
                         settingsRepository = appContainer.settingsRepository,
                         usageStatsRepository = appContainer.usageStatsRepository,
@@ -318,23 +309,6 @@ fun AppNavigation(appContainer: AppContainer) {
                 VoiceAssistantScreen(
                     viewModel = voiceViewModel,
                     onOpenChat = { navigateToMainTab(AppConstants.ROUTE_CHAT) }
-                )
-            }
-
-            composable(route = AppConstants.ROUTE_AGENTS) {
-                val agentViewModel: AgentCenterViewModel = viewModel(
-                    factory = AgentCenterViewModel.provideFactory(
-                        deviceController = appContainer.deviceController,
-                        notesStore = appContainer.localNotesStore,
-                        remindersStore = appContainer.localRemindersStore,
-                        geminiRepository = appContainer.geminiRepository,
-                        settingsRepository = appContainer.settingsRepository,
-                        usageStatsRepository = appContainer.usageStatsRepository
-                    )
-                )
-                AgentCenterScreen(
-                    viewModel = agentViewModel,
-                    deviceController = appContainer.deviceController
                 )
             }
 

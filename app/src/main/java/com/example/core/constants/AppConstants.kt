@@ -39,8 +39,6 @@ object AppConstants {
     const val ROUTE_HOME = "home_dashboard"
     const val ROUTE_CHAT = "chat"
     const val ROUTE_VOICE = "voice_assistant"
-    const val ROUTE_AGENTS = "ai_agents"
-    const val ROUTE_TOOLS = "command_center"
     const val ROUTE_API_KEY_SETTINGS = "api_key_settings"
     const val ROUTE_APP_SETTINGS = "app_settings"
 }

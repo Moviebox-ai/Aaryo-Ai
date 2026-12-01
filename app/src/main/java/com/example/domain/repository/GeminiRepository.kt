@@ -16,6 +16,12 @@ interface GeminiRepository {
         modelId: String
     ): GeminiResult<GeminiGenerationReply>
 
+    suspend fun generateReplyWithInstruction(
+        conversationHistory: List<ChatMessage>,
+        modelId: String,
+        additionalInstruction: String?
+    ): GeminiResult<GeminiGenerationReply> = generateReply(conversationHistory, modelId)
+
     suspend fun refreshAvailableModels(): GeminiResult<List<GeminiModelOption>>
 
     fun appendMessage(message: ChatMessage)
