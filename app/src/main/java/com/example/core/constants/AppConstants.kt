@@ -1,0 +1,28 @@
+package com.example.core.constants
+
+object AppConstants {
+    const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/"
+    const val GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/apikey"
+
+    const val API_KEY_HEADER = "x-goog-api-key"
+    const val DEFAULT_MODEL_ID = "gemini-2.5-flash"
+
+    const val CONNECT_TIMEOUT_SECONDS = 20L
+    const val READ_TIMEOUT_SECONDS = 60L
+    const val WRITE_TIMEOUT_SECONDS = 30L
+    const val CALL_TIMEOUT_SECONDS = 90L
+
+    const val SECURE_PREFS_NAME = "secure_gemini_credentials"
+    const val SECURE_API_KEY_PREF = "encrypted_gemini_api_key"
+    const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    const val KEYSTORE_KEY_ALIAS = "gemchat_gemini_api_key_aes256"
+
+    const val DATASTORE_NAME = "gemchat_app_settings"
+    const val MAX_HISTORY_MESSAGES = 40
+    const val MIN_API_KEY_LENGTH = 20
+
+    // Navigation Route IDs
+    const val ROUTE_CHAT = "chat"
+    const val ROUTE_API_KEY_SETTINGS = "api_key_settings"
+    const val ROUTE_APP_SETTINGS = "app_settings"
+}

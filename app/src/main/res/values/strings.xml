@@ -1,0 +1,131 @@
+<resources>
+    <string name="app_name">GemChat</string>
+    <string name="app_tagline">Powered by Google Gemini API</string>
+
+    <!-- Navigation & Common -->
+    <string name="nav_back">Navigate back</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_api_key_settings">API Key</string>
+    <string name="action_save">Save</string>
+    <string name="action_update">Update</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied to clipboard</string>
+    <string name="action_close">Close</string>
+    <string name="action_dismiss">Dismiss</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_title">GemChat</string>
+    <string name="chat_welcome_headline">Ask anything with Gemini</string>
+    <string name="chat_welcome_subtitle">Fast, private conversations directly with the Google Gemini API using your own encrypted key.</string>
+    <string name="chat_welcome_hero_desc">Abstract luminous prism representing Gemini AI</string>
+    <string name="chat_input_placeholder">Message Gemini…</string>
+    <string name="chat_send_desc">Send message</string>
+    <string name="chat_stop_desc">Stop generating response</string>
+    <string name="chat_clear_desc">Clear conversation</string>
+    <string name="chat_model_selector_desc">Select Gemini model</string>
+    <string name="chat_thinking">Gemini is thinking…</string>
+    <string name="chat_setup_key_banner_title">Connect your Gemini API Key</string>
+    <string name="chat_setup_key_banner_body">Add a Google AI Studio key in Settings to start chatting securely.</string>
+    <string name="chat_setup_key_action">Configure Key</string>
+    <string name="chat_empty_suggestions_title">Try asking</string>
+    <string name="chat_suggestion_1">Explain Kotlin Coroutines vs Flows simply</string>
+    <string name="chat_suggestion_2">Draft a concise project status update</string>
+    <string name="chat_suggestion_3">Brainstorm 5 creative weekend ideas</string>
+    <string name="chat_suggestion_4">Help me debug a slow SQL query</string>
+    <string name="chat_message_user_label">You</string>
+    <string name="chat_message_ai_label">Gemini</string>
+    <string name="chat_message_failed">Failed to deliver</string>
+    <string name="chat_clear_dialog_title">Clear conversation?</string>
+    <string name="chat_clear_dialog_body">This removes all messages from the current session. Your saved API key and settings will not be affected.</string>
+    <string name="chat_clear_confirm">Clear Chat</string>
+    <string name="chat_cleared_snackbar">Conversation cleared</string>
+    <string name="chat_request_cancelled">Response generation cancelled</string>
+    <string name="chat_model_sheet_title">Choose Gemini Model</string>
+    <string name="chat_model_sheet_subtitle">Switch models anytime during your conversation</string>
+    <string name="chat_offline_notice">No internet connection detected</string>
+
+    <!-- API Key Settings Screen -->
+    <string name="api_key_screen_title">API Key Settings</string>
+    <string name="api_key_status_title">Connection Status</string>
+    <string name="api_key_status_connected">Connected &amp; Verified</string>
+    <string name="api_key_status_saved_unverified">Saved (Not Yet Verified)</string>
+    <string name="api_key_status_missing">Not Configured</string>
+    <string name="api_key_status_invalid">Invalid or Unauthorized Key</string>
+    <string name="api_key_status_validating">Verifying with Gemini API…</string>
+    <string name="api_key_input_label">Google Gemini API Key</string>
+    <string name="api_key_input_placeholder">AIzaSy…</string>
+    <string name="api_key_show_desc">Show API key</string>
+    <string name="api_key_hide_desc">Hide API key</string>
+    <string name="api_key_save_action">Save API Key</string>
+    <string name="api_key_update_action">Update API Key</string>
+    <string name="api_key_validate_action">Test Connection</string>
+    <string name="api_key_delete_action">Delete Saved Key</string>
+    <string name="api_key_delete_dialog_title">Delete saved API key?</string>
+    <string name="api_key_delete_dialog_body">Your encrypted API key will be permanently wiped from this device. You can add a new key at any time.</string>
+    <string name="api_key_saved_masked_label">Stored Key</string>
+    <string name="api_key_saved_success">API key encrypted and saved securely</string>
+    <string name="api_key_deleted_success">API key removed from device</string>
+    <string name="api_key_validation_empty">Please enter your Gemini API key first.</string>
+    <string name="api_key_validation_format">API key looks too short or contains spaces. Paste the full key from Google AI Studio.</string>
+    <string name="api_key_instructions_title">How to get a Gemini API Key</string>
+    <string name="api_key_step_1">1. Open Google AI Studio at aistudio.google.com and sign in with your Google account.</string>
+    <string name="api_key_step_2">2. Select \"Get API key\" in the navigation menu and click \"Create API key\".</string>
+    <string name="api_key_step_3">3. Copy the generated key (starts with AIza) and paste it above.</string>
+    <string name="api_key_step_4">4. Tap Save, then Test Connection to confirm your key is active.</string>
+    <string name="api_key_open_studio">Open Google AI Studio</string>
+    <string name="api_key_security_title">On-Device Security</string>
+    <string name="api_key_security_body">Your key is encrypted with AES-256-GCM backed by Android Keystore, isolated from chat messages, excluded from cloud backups, and never written to logs. For multi-user production deployments, route requests through a server-side backend proxy configured in App Settings.</string>
+
+    <!-- App Settings Screen -->
+    <string name="settings_screen_title">Settings</string>
+    <string name="settings_section_connection">Gemini API</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_conversation">Conversation</string>
+    <string name="settings_section_advanced">Architecture &amp; Proxy</string>
+    <string name="settings_section_about">About &amp; Privacy</string>
+    <string name="settings_api_key_title">Gemini API Key</string>
+    <string name="settings_model_title">Active Model</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_clear_chat_title">Clear Current Chat</string>
+    <string name="settings_clear_chat_subtitle">Remove all messages from the active session</string>
+    <string name="settings_proxy_title">Custom Backend Proxy (Optional)</string>
+    <string name="settings_proxy_default">Direct Official Gemini API (HTTPS)</string>
+    <string name="settings_proxy_dialog_title">Backend Proxy Endpoint</string>
+    <string name="settings_proxy_dialog_body">Leave blank to connect directly to https://generativelanguage.googleapis.com/. For multi-user production deployments, specify an HTTPS proxy URL that manages API credentials server-side.</string>
+    <string name="settings_proxy_input_label">HTTPS Base URL</string>
+    <string name="settings_proxy_input_placeholder">https://api.yourdomain.com/</string>
+    <string name="settings_proxy_invalid_url">Proxy URL must start with https:// and be a valid URL.</string>
+    <string name="settings_proxy_reset">Use Default</string>
+    <string name="settings_privacy_title">Privacy Policy</string>
+    <string name="settings_privacy_subtitle">How your messages and credentials are handled</string>
+    <string name="settings_about_title">About GemChat</string>
+    <string name="settings_about_subtitle">Version %1$s • Clean Architecture + Material 3</string>
+
+    <!-- Privacy Policy Dialog Content -->
+    <string name="privacy_policy_content">GemChat is designed with privacy and security first:\n\n• API Credentials: Your Gemini API key is encrypted locally using Android Keystore (AES-256-GCM) and stored separately from chat data. It is excluded from cloud backups and never logged.\n\n• Direct Communication: Messages are sent directly over HTTPS (TLS) to the official Google Gemini API (or your configured HTTPS proxy). GemChat operates no intermediary tracking or telemetry servers.\n\n• Session-Only Context: Conversation history is kept in device memory for the active session only and is permanently cleared when you tap Clear Chat or close the process.\n\n• Third-Party Processing: Prompts you send are processed by Google according to the Gemini API Terms of Service and Privacy Policy.</string>
+
+    <!-- About Dialog Content -->
+    <string name="about_app_content">GemChat is a clean-architecture Android AI chat client built with Kotlin, Jetpack Compose, Material Design 3, Retrofit/OkHttp, Moshi, Jetpack DataStore, and Android Keystore encryption.\n\nDesigned with modular extension points for future streaming, multimodal input, voice, tools, and multi-session persistence.</string>
+
+    <!-- Error Messages -->
+    <string name="error_missing_api_key">No Gemini API key is configured. Add your key in API Key Settings to send messages.</string>
+    <string name="error_invalid_api_key">Your Gemini API key appears invalid. Check your key in API Key Settings and try again.</string>
+    <string name="error_unauthorized">Unauthorized request. Verify your Gemini API key permissions and billing quota in Google AI Studio.</string>
+    <string name="error_rate_limit">API rate limit reached. Please wait a moment before sending another message.</string>
+    <string name="error_no_internet">No internet connection. Check your Wi-Fi or mobile data and retry.</string>
+    <string name="error_server">Google Gemini servers encountered a temporary error. Please try again shortly.</string>
+    <string name="error_timeout">The request timed out while waiting for Gemini. Check your connection and retry.</string>
+    <string name="error_empty_response">Gemini returned an empty response. Try rephrasing your message.</string>
+    <string name="error_blocked_response">This response was blocked by Gemini safety filters (%1$s). Try adjusting your prompt.</string>
+    <string name="error_malformed_response">Received an unexpected response format from the API. Please try again.</string>
+    <string name="error_model_not_found">The selected Gemini model is unavailable for this API key. Switch models in Settings.</string>
+    <string name="error_cancelled">Generation was cancelled.</string>
+    <string name="error_unknown">Something went wrong while contacting Gemini. Please try again.</string>
+</resources>
