@@ -2,14 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Normal permissions: Gemini API communication and real-time network status -->
+    <!-- Normal permissions: Gemini API communication, network status, and AlarmClock intents -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <!-- Runtime dangerous permission: Android SpeechRecognizer voice input -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
-    <!-- Scoped intent visibility for SpeechRecognizer, TTS, Browser, and standard launcher apps (Play Policy compliant; avoids QUERY_ALL_PACKAGES) -->
+    <!-- Scoped intent visibility for voice/device control (Play Policy compliant; avoids QUERY_ALL_PACKAGES) -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -20,6 +21,28 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAMERA" />
         </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />

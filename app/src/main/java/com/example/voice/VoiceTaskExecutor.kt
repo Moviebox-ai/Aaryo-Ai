@@ -1,10 +1,12 @@
 package com.example.voice
 
-import android.provider.Settings
+import android.media.AudioManager
+import android.view.KeyEvent
 import com.example.ai.AaryoPersonality
 import com.example.data.local.LocalNotesStore
 import com.example.data.local.LocalRemindersStore
 import com.example.database.UsageStatsRepository
+import com.example.device.DeviceControlOutcome
 import com.example.device.DeviceController
 import com.example.device.ExpressionEvaluator
 import java.util.Locale
@@ -18,9 +20,9 @@ data class VoiceTaskExecutionResult(
 )
 
 /**
- * Executes real device, workspace, and calculation tasks directly from user voice commands.
- * Supports fast offline command matching (English + Hindi/Hinglish) as well as structured
- * `[[ACTION:...]]` directives returned by Gemini for natural-language requests.
+ * Executes real Play-Policy-compliant device, hardware, communication-intent, workspace, and
+ * calculation tasks directly from user voice commands (English, Hindi, Hinglish) as well as
+ * structured `[[ACTION:...]]` directives returned by Gemini.
  */
 class VoiceTaskExecutor(
     private val deviceController: DeviceController,
@@ -32,7 +34,7 @@ class VoiceTaskExecutor(
     suspend fun tryExecuteDirectCommand(rawTranscript: String): VoiceTaskExecutionResult? {
         val clean = rawTranscript.trim()
         if (clean.isEmpty()) return null
-        val lower = clean.lowercase(Locale.ROOT)
+        val lower = clean.lowercase(Locale.ROOT).replace("wi-fi", "wifi")
 
         if (AaryoPersonality.isHelloAaryoGreeting(clean)) {
             return VoiceTaskExecutionResult(
@@ -43,7 +45,109 @@ class VoiceTaskExecutor(
             )
         }
 
-        // 1. Read saved notes
+        // 1. Flashlight / Torch ON & OFF
+        if (containsAny(
+                lower,
+                "turn on flashlight", "flashlight on", "torch on", "turn on torch",
+                "flash on", "torch jalao", "flashlight jalao", "flash jalao", "light jalao"
+            )
+        ) {
+            return flashlightResult(enabled = true)
+        }
+        if (containsAny(
+                lower,
+                "turn off flashlight", "flashlight off", "torch off", "turn off torch",
+                "flash off", "torch band", "flashlight band", "flash band", "light band"
+            )
+        ) {
+            return flashlightResult(enabled = false)
+        }
+
+        // 2. Volume, Mute & Unmute
+        extractVolumePercentCommand(lower)?.let { pct ->
+            return volumePercentResult(pct)
+        }
+        if (containsAny(
+                lower,
+                "volume up", "increase volume", "turn up volume", "louder",
+                "awaaz badhao", "awaz badhao", "volume badhao", "volume tez karo"
+            )
+        ) {
+            return adjustVolumeResult(AudioManager.ADJUST_RAISE)
+        }
+        if (containsAny(
+                lower,
+                "volume down", "decrease volume", "turn down volume", "lower volume",
+                "awaaz kam karo", "awaz kam karo", "volume kam karo", "awaaz dheere karo"
+            )
+        ) {
+            return adjustVolumeResult(AudioManager.ADJUST_LOWER)
+        }
+        if (containsAny(lower, "full volume", "max volume", "maximum volume")) {
+            return volumePercentResult(100)
+        }
+        if (containsAny(lower, "unmute", "awaaz chalu karo", "sound on karo")) {
+            return muteResult(mute = false)
+        }
+        if (containsAny(
+                lower,
+                "mute phone", "mute volume", "mute audio", "silent mode",
+                "phone silent karo", "phone mute karo", "awaaz band karo"
+            ) || matchesAny(lower, "mute", "silent")
+        ) {
+            return muteResult(mute = true)
+        }
+
+        // 3. Media Playback Controls
+        if (containsAny(lower, "next song", "next track", "skip song", "skip track", "agla gaana", "next music")) {
+            return mediaKeyResult(KeyEvent.KEYCODE_MEDIA_NEXT, "Next Track")
+        }
+        if (containsAny(lower, "previous song", "previous track", "last song", "pichla gaana", "previous music")) {
+            return mediaKeyResult(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Previous Track")
+        }
+        if (containsAny(lower, "stop music", "stop song", "music band karo", "gaana band karo")) {
+            return mediaKeyResult(KeyEvent.KEYCODE_MEDIA_STOP, "Stop Media")
+        }
+        if (containsAny(
+                lower,
+                "pause music", "pause song", "play music", "resume music", "play pause",
+                "pause media", "play media", "gaana roko", "music roko", "gaana chalao"
+            )
+        ) {
+            return mediaKeyResult(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "Play / Pause")
+        }
+
+        // 4. Countdown Timer (parse duration e.g. "set timer for 5 minutes", "30 second timer")
+        if (containsAny(lower, "timer")) {
+            parseTimerSeconds(lower)?.let { seconds ->
+                return setTimerResult(seconds)
+            }
+        }
+
+        // 5. Alarm with specific time OR open Alarms screen
+        if (containsAny(lower, "alarm", "clock")) {
+            parseAlarmTime(lower)?.let { (hour24, minute) ->
+                return setAlarmResult(hour24, minute)
+            }
+            if (containsAny(
+                    lower,
+                    "open alarm", "open alarms", "show alarms", "open clock",
+                    "alarm kholo", "clock kholo", "set alarm"
+                )
+            ) {
+                return openAlarmsResult()
+            }
+        }
+
+        // 6. Camera Launch (Photo / Video)
+        if (containsAny(lower, "record video", "video camera", "open video", "video camera kholo", "video record karo")) {
+            return openCameraResult(videoMode = true)
+        }
+        if (containsAny(lower, "open camera", "take photo", "take a photo", "take picture", "camera kholo", "photo khincho")) {
+            return openCameraResult(videoMode = false)
+        }
+
+        // 7. Read / Save Notes
         if (matchesAny(
                 lower,
                 "read notes", "read my notes", "show notes", "show my notes",
@@ -52,8 +156,6 @@ class VoiceTaskExecutor(
         ) {
             return readNotesResult()
         }
-
-        // 2. Save note
         extractAfterPrefixes(
             clean,
             listOf(
@@ -65,7 +167,7 @@ class VoiceTaskExecutor(
             return saveNoteResult(noteBody)
         }
 
-        // 3. Read reminders
+        // 8. Read / Add Reminders
         if (matchesAny(
                 lower,
                 "read reminders", "read my reminders", "show reminders", "show my reminders",
@@ -74,8 +176,6 @@ class VoiceTaskExecutor(
         ) {
             return readRemindersResult()
         }
-
-        // 4. Add reminder
         extractAfterPrefixes(
             clean,
             listOf(
@@ -87,8 +187,8 @@ class VoiceTaskExecutor(
             return addReminderResult(reminderBody)
         }
 
-        // 5. Device telemetry (battery, storage, RAM, network, device status)
-        if (containsAny(
+        // 9. Device Telemetry (Battery, Storage, RAM, Network status)
+        if (!containsAny(lower, "battery saver") && containsAny(
                 lower,
                 "battery", "charge", "charging", "storage", "space", "ram", "memory status",
                 "device status", "phone status", "telemetry", "system status", "network status",
@@ -98,12 +198,43 @@ class VoiceTaskExecutor(
             return telemetryResult()
         }
 
-        // 6. Math evaluation
+        // 10. Math Evaluation
         extractMathExpression(clean)?.let { expr ->
             return evaluateMathResult(expr)
         }
 
-        // 7. Web search
+        // 11. Maps Navigation & Search
+        extractAfterPrefixes(
+            clean,
+            listOf(
+                "navigate to ", "directions to ", "route to ", "take me to ",
+                "rasta dikhao ", "navigation to "
+            )
+        )?.let { destination ->
+            return openMapsResult(destination, navigate = true)
+        }
+        extractAfterPrefixes(
+            clean,
+            listOf("find on map ", "search maps for ", "open maps for ", "map pe dikhao ")
+        )?.let { place ->
+            return openMapsResult(place, navigate = false)
+        }
+
+        // 12. YouTube Search
+        extractAfterPrefixes(
+            clean,
+            listOf(
+                "search youtube for ", "youtube search for ", "youtube search ",
+                "play on youtube ", "youtube pe search karo ", "youtube par search karo "
+            )
+        )?.let { query ->
+            return youtubeSearchResult(query)
+        }
+        if (lower.startsWith("youtube ") && lower.length > 10 && !matchesAny(lower, "youtube", "youtube app")) {
+            return youtubeSearchResult(clean.substring("youtube ".length))
+        }
+
+        // 13. Web Search (Google)
         extractAfterPrefixes(
             clean,
             listOf(
@@ -115,12 +246,85 @@ class VoiceTaskExecutor(
             return webSearchResult(query)
         }
 
-        // 8. System screens (Wi-Fi / Bluetooth / Settings / Alarms / Calendar / Dialer)
-        if (containsAny(lower, "wifi settings", "wi-fi settings", "open wifi", "wifi kholo")) {
-            return openSettingsResult("Wi-Fi Settings", Settings.ACTION_WIFI_SETTINGS)
+        // 14. Phone Dialer & Safe Number Pre-fill
+        if (containsAny(lower, "open dialer", "open phone", "dialer kholo", "phone dialer")) {
+            return openDialerResult()
         }
-        if (containsAny(lower, "bluetooth settings", "open bluetooth", "bluetooth kholo")) {
-            return openSettingsResult("Bluetooth Settings", Settings.ACTION_BLUETOOTH_SETTINGS)
+        extractCallTarget(clean)?.let { target ->
+            val digits = target.filter { it.isDigit() || it == '+' }
+            return if (digits.count { it.isDigit() } >= 3) {
+                dialNumberResult(digits)
+            } else {
+                openDialerForContactHint(target)
+            }
+        }
+
+        // 15. SMS / WhatsApp / Email Composer
+        extractAfterPrefixes(
+            clean,
+            listOf("send sms ", "send text ", "send message ", "sms bhejo ", "message bhejo ")
+        )?.let { body ->
+            return composeSmsResult(recipient = "", body = body)
+        }
+        extractAfterPrefixes(
+            clean,
+            listOf("send whatsapp ", "whatsapp message ", "whatsapp par message ")
+        )?.let { body ->
+            return openWhatsAppResult(phoneDigits = "", message = body)
+        }
+        extractAfterPrefixes(
+            clean,
+            listOf("send email ", "compose email ", "write email ", "email bhejo ")
+        )?.let { body ->
+            return composeEmailResult(recipient = "", body = body)
+        }
+
+        // 16. Clipboard & Share
+        extractAfterPrefixes(clean, listOf("copy ", "clipboard pe copy karo "))?.let { textToCopy ->
+            if (textToCopy.isNotBlank()) return copyTextResult(textToCopy)
+        }
+        extractAfterPrefixes(clean, listOf("share ", "text share karo "))?.let { textToShare ->
+            if (textToShare.isNotBlank()) return shareTextResult(textToShare)
+        }
+
+        // 17. Quick Settings Panels & Specific Android Settings
+        if (containsAny(
+                lower,
+                "toggle wifi", "wifi on", "wifi off", "wi-fi on", "wi-fi off",
+                "wifi panel", "wifi settings", "wi-fi settings", "open wifi",
+                "wifi kholo", "wifi on karo", "wifi off karo", "wifi band karo", "wifi chalu karo"
+            )
+        ) {
+            return settingsPanelResult("wifi")
+        }
+        if (containsAny(
+                lower,
+                "mobile data", "internet panel", "toggle data", "data on", "data off",
+                "data on karo", "data off karo", "hotspot", "internet settings", "net on karo", "net off karo"
+            )
+        ) {
+            return settingsPanelResult("internet")
+        }
+        if (containsAny(lower, "volume panel", "sound panel")) {
+            return settingsPanelResult("volume")
+        }
+        if (containsAny(lower, "nfc panel", "nfc settings", "open nfc")) {
+            return settingsPanelResult("nfc")
+        }
+        if (containsAny(lower, "bluetooth settings", "open bluetooth", "bluetooth kholo", "bluetooth on", "bluetooth off")) {
+            return settingsPanelResult("bluetooth")
+        }
+        if (containsAny(lower, "display settings", "brightness settings", "brightness", "screen brightness")) {
+            return settingsPanelResult("display")
+        }
+        if (containsAny(lower, "sound settings", "ringtone settings")) {
+            return settingsPanelResult("sound")
+        }
+        if (containsAny(lower, "battery saver")) {
+            return settingsPanelResult("battery")
+        }
+        if (containsAny(lower, "location settings", "gps settings", "open location", "location kholo")) {
+            return settingsPanelResult("location")
         }
         if (matchesAny(
                 lower,
@@ -128,16 +332,10 @@ class VoiceTaskExecutor(
                 "settings kholo", "setting kholo"
             )
         ) {
-            return openSettingsResult("Android Settings", Settings.ACTION_SETTINGS)
+            return settingsPanelResult("general")
         }
-        if (containsAny(
-                lower,
-                "open alarm", "open alarms", "show alarms", "open clock",
-                "alarm kholo", "clock kholo", "set alarm"
-            )
-        ) {
-            return openAlarmsResult()
-        }
+
+        // 18. Calendar Events
         if (containsAny(lower, "add calendar event", "calendar event", "open calendar", "calendar kholo")) {
             val eventTitle = extractAfterPrefixes(
                 clean,
@@ -145,11 +343,8 @@ class VoiceTaskExecutor(
             ).orEmpty().ifBlank { "Aaryo AI Event" }
             return openCalendarResult(eventTitle)
         }
-        if (containsAny(lower, "open dialer", "open phone", "dialer kholo", "phone dialer")) {
-            return openDialerResult()
-        }
 
-        // 9. Launch installed app ("open YouTube", "WhatsApp kholo", "launch Chrome")
+        // 19. Launch installed app ("open YouTube", "WhatsApp kholo", "launch Chrome")
         extractAppLaunchTarget(clean)?.let { targetApp ->
             return launchAppResult(targetApp)
         }
@@ -174,14 +369,52 @@ class VoiceTaskExecutor(
         val cleanText = rawReply.replace(ACTION_TAG_REGEX, "").trim()
 
         val execution = when (type) {
+            "FLASHLIGHT" -> flashlightResult(param1.equals("on", ignoreCase = true) || param1.equals("true", ignoreCase = true))
+            "VOLUME" -> when (param1.lowercase(Locale.ROOT)) {
+                "up", "raise", "increase" -> adjustVolumeResult(AudioManager.ADJUST_RAISE)
+                "down", "lower", "decrease" -> adjustVolumeResult(AudioManager.ADJUST_LOWER)
+                "mute", "silent" -> muteResult(mute = true)
+                "unmute" -> muteResult(mute = false)
+                else -> param1.toIntOrNull()?.let { volumePercentResult(it) }
+                    ?: adjustVolumeResult(AudioManager.ADJUST_RAISE)
+            }
+            "MEDIA" -> when (param1.lowercase(Locale.ROOT)) {
+                "next" -> mediaKeyResult(KeyEvent.KEYCODE_MEDIA_NEXT, "Next Track")
+                "previous", "prev" -> mediaKeyResult(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Previous Track")
+                "stop" -> mediaKeyResult(KeyEvent.KEYCODE_MEDIA_STOP, "Stop Media")
+                else -> mediaKeyResult(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "Play / Pause")
+            }
+            "SET_ALARM" -> {
+                val parsed = parseColonTime(param1) ?: parseAlarmTime(param1.lowercase(Locale.ROOT))
+                if (parsed != null) {
+                    setAlarmResult(parsed.first, parsed.second, param2.ifBlank { "Aaryo AI Alarm" })
+                } else {
+                    openAlarmsResult()
+                }
+            }
+            "SET_TIMER" -> {
+                val secs = param1.toIntOrNull() ?: parseTimerSeconds(param1.lowercase(Locale.ROOT)) ?: 60
+                setTimerResult(secs, param2.ifBlank { "Aaryo AI Timer" })
+            }
+            "OPEN_CAMERA" -> openCameraResult(videoMode = param1.equals("video", ignoreCase = true))
+            "DIAL_NUMBER" -> {
+                val digits = param1.filter { it.isDigit() || it == '+' }
+                if (digits.count { it.isDigit() } >= 3) dialNumberResult(digits) else openDialerResult()
+            }
+            "COMPOSE_SMS" -> composeSmsResult(recipient = param1, body = param2)
+            "COMPOSE_EMAIL" -> composeEmailResult(recipient = param1, body = param2)
+            "WHATSAPP_MESSAGE" -> openWhatsAppResult(phoneDigits = param1, message = param2)
+            "OPEN_MAPS" -> openMapsResult(
+                query = param1,
+                navigate = param2.equals("navigate", ignoreCase = true) || param2.equals("directions", ignoreCase = true)
+            )
+            "YOUTUBE_SEARCH" -> youtubeSearchResult(param1)
+            "SETTINGS_PANEL", "OPEN_SETTINGS" -> settingsPanelResult(param1.ifBlank { "general" })
+            "COPY_TEXT" -> copyTextResult(param1)
+            "SHARE_TEXT" -> shareTextResult(param1)
             "SAVE_NOTE" -> saveNoteResult(if (param2.isNotBlank()) "$param1: $param2" else param1)
             "ADD_REMINDER" -> addReminderResult(if (param2.isNotBlank()) "$param1 $param2" else param1)
             "OPEN_APP" -> launchAppResult(param1)
-            "OPEN_SETTINGS" -> when (param1.lowercase(Locale.ROOT)) {
-                "wifi" -> openSettingsResult("Wi-Fi Settings", Settings.ACTION_WIFI_SETTINGS)
-                "bluetooth" -> openSettingsResult("Bluetooth Settings", Settings.ACTION_BLUETOOTH_SETTINGS)
-                else -> openSettingsResult("Android Settings", Settings.ACTION_SETTINGS)
-            }
             "OPEN_ALARMS" -> openAlarmsResult()
             "OPEN_CALENDAR" -> openCalendarResult(param1.ifBlank { "Aaryo AI Event" })
             "OPEN_DIALER" -> openDialerResult()
@@ -196,12 +429,245 @@ class VoiceTaskExecutor(
 
         val finalReply = when {
             !execution.succeeded -> execution.spokenReply
-            type == "CHECK_TELEMETRY" || type == "EVALUATE_MATH" -> execution.spokenReply
+            type == "CHECK_TELEMETRY" || type == "EVALUATE_MATH" ||
+                type == "FLASHLIGHT" || type == "VOLUME" || type == "SETTINGS_PANEL" -> execution.spokenReply
             cleanText.isNotBlank() -> "$cleanText (${execution.actionDetail ?: execution.actionTitle})"
             else -> execution.spokenReply
         }
 
         return execution.copy(spokenReply = finalReply)
+    }
+
+    private suspend fun flashlightResult(enabled: Boolean): VoiceTaskExecutionResult {
+        val outcome = deviceController.setFlashlight(enabled)
+        if (outcome.succeeded) usageStatsRepository.recordAgentAction()
+        return outcome.toVoiceResult(
+            title = if (enabled) "Flashlight ON" else "Flashlight OFF"
+        )
+    }
+
+    private suspend fun adjustVolumeResult(direction: Int): VoiceTaskExecutionResult {
+        val outcome = deviceController.adjustVolume(direction)
+        if (outcome.succeeded) usageStatsRepository.recordAgentAction()
+        return outcome.toVoiceResult(
+            title = if (direction == AudioManager.ADJUST_RAISE) "Volume Up" else "Volume Down"
+        )
+    }
+
+    private suspend fun volumePercentResult(percent: Int): VoiceTaskExecutionResult {
+        val outcome = deviceController.setVolumePercent(percent)
+        if (outcome.succeeded) usageStatsRepository.recordAgentAction()
+        return outcome.toVoiceResult(title = "Volume $percent%")
+    }
+
+    private suspend fun muteResult(mute: Boolean): VoiceTaskExecutionResult {
+        val outcome = deviceController.setMute(mute)
+        if (outcome.succeeded) usageStatsRepository.recordAgentAction()
+        return outcome.toVoiceResult(title = if (mute) "Audio Muted" else "Audio Unmuted")
+    }
+
+    private suspend fun mediaKeyResult(keyCode: Int, label: String): VoiceTaskExecutionResult {
+        val outcome = deviceController.sendMediaKey(keyCode, label)
+        if (outcome.succeeded) usageStatsRepository.recordAgentAction()
+        return outcome.toVoiceResult(title = "Media: $label")
+    }
+
+    private suspend fun setAlarmResult(
+        hour24: Int,
+        minute: Int,
+        label: String = "Aaryo AI Alarm"
+    ): VoiceTaskExecutionResult {
+        val launched = deviceController.setAlarm(hour24, minute, label)
+        if (launched) usageStatsRepository.recordAgentAction()
+        val formattedTime = format12HourTime(hour24, minute)
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Set Alarm $formattedTime",
+            actionDetail = if (launched) formattedTime else "Clock unavailable",
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Setting alarm for $formattedTime."
+            } else {
+                "No Clock alarm handler was found on this device."
+            }
+        )
+    }
+
+    private suspend fun setTimerResult(
+        seconds: Int,
+        label: String = "Aaryo AI Timer"
+    ): VoiceTaskExecutionResult {
+        val launched = deviceController.setTimer(seconds, label)
+        if (launched) usageStatsRepository.recordAgentAction()
+        val durationText = formatDuration(seconds)
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Set Timer ($durationText)",
+            actionDetail = if (launched) durationText else "Clock unavailable",
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Starting a $durationText timer."
+            } else {
+                "No Clock timer handler was found on this device."
+            }
+        )
+    }
+
+    private suspend fun openCameraResult(videoMode: Boolean): VoiceTaskExecutionResult {
+        val launched = deviceController.openCamera(videoMode)
+        if (launched) usageStatsRepository.recordAgentAction()
+        val modeName = if (videoMode) "Video Camera" else "Camera"
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = modeName,
+            actionDetail = if (launched) "Opened" else "Unavailable",
+            succeeded = launched,
+            spokenReply = if (launched) "Opening $modeName." else "No $modeName app was found on this device."
+        )
+    }
+
+    private suspend fun settingsPanelResult(panelKey: String): VoiceTaskExecutionResult {
+        val outcome = deviceController.openSettingsPanel(panelKey)
+        if (outcome.succeeded) usageStatsRepository.recordAgentAction()
+        return outcome.toVoiceResult(title = outcome.detail.ifBlank { "System Settings" })
+    }
+
+    private suspend fun openMapsResult(query: String, navigate: Boolean): VoiceTaskExecutionResult {
+        val cleanQuery = query.trim()
+        val launched = deviceController.openMapsSearchOrDirections(cleanQuery, navigate)
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = if (navigate) "Navigate" else "Maps Search",
+            actionDetail = cleanQuery,
+            succeeded = launched,
+            spokenReply = if (launched) {
+                if (navigate) "Opening navigation to $cleanQuery." else "Showing $cleanQuery on Maps."
+            } else {
+                "No Maps or browser app is available on this device."
+            }
+        )
+    }
+
+    private suspend fun youtubeSearchResult(query: String): VoiceTaskExecutionResult {
+        val cleanQuery = query.trim()
+        val launched = deviceController.openYouTubeSearch(cleanQuery)
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "YouTube Search",
+            actionDetail = cleanQuery,
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Searching YouTube for $cleanQuery."
+            } else {
+                "Unable to open YouTube search for $cleanQuery."
+            }
+        )
+    }
+
+    private suspend fun dialNumberResult(digits: String): VoiceTaskExecutionResult {
+        val launched = deviceController.dialNumber(digits)
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Dial $digits",
+            actionDetail = if (launched) "Number pre-filled" else "Dialer unavailable",
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Opened the phone dialer with $digits ready. Tap Call to place the call."
+            } else {
+                "No phone dialer app was found on this device."
+            }
+        )
+    }
+
+    private suspend fun openDialerForContactHint(targetName: String): VoiceTaskExecutionResult {
+        val launched = deviceController.openDialer()
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Phone Dialer",
+            actionDetail = targetName,
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Opened phone dialer. Pick '$targetName' or enter their digits to tap Call (Aaryo does not read private contacts silently)."
+            } else {
+                "No phone dialer app was found on this device."
+            }
+        )
+    }
+
+    private suspend fun composeSmsResult(recipient: String, body: String): VoiceTaskExecutionResult {
+        val launched = deviceController.composeSms(recipient, body)
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "SMS Composer",
+            actionDetail = body.take(32).ifBlank { "Draft opened" },
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Opened SMS composer with your message ready. Confirm recipient and tap Send."
+            } else {
+                "No SMS messaging app was found on this device."
+            }
+        )
+    }
+
+    private suspend fun composeEmailResult(recipient: String, body: String): VoiceTaskExecutionResult {
+        val launched = deviceController.composeEmail(recipient = recipient, body = body)
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Email Composer",
+            actionDetail = recipient.ifBlank { "Draft opened" },
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Opened email composer with your draft ready."
+            } else {
+                "No email app was found on this device."
+            }
+        )
+    }
+
+    private suspend fun openWhatsAppResult(phoneDigits: String, message: String): VoiceTaskExecutionResult {
+        val launched = deviceController.openWhatsAppComposer(phoneDigits, message)
+        if (launched) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "WhatsApp Composer",
+            actionDetail = message.take(32).ifBlank { "Opened" },
+            succeeded = launched,
+            spokenReply = if (launched) {
+                "Opened WhatsApp with your draft ready to send."
+            } else {
+                "Unable to open WhatsApp on this device."
+            }
+        )
+    }
+
+    private suspend fun copyTextResult(text: String): VoiceTaskExecutionResult {
+        val copied = deviceController.copyToClipboard("Aaryo Voice", text)
+        if (copied) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Copied to Clipboard",
+            actionDetail = text.take(32),
+            succeeded = copied,
+            spokenReply = if (copied) "Copied '$text' to your clipboard." else "Clipboard is unavailable."
+        )
+    }
+
+    private suspend fun shareTextResult(text: String): VoiceTaskExecutionResult {
+        val shared = deviceController.shareText(text)
+        if (shared) usageStatsRepository.recordAgentAction()
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "Share Sheet",
+            actionDetail = text.take(32),
+            succeeded = shared,
+            spokenReply = if (shared) "Opened share sheet for '$text'." else "Unable to open share sheet."
+        )
     }
 
     private suspend fun saveNoteResult(rawBody: String): VoiceTaskExecutionResult {
@@ -255,8 +721,10 @@ class VoiceTaskExecutor(
                 spokenReply = "Tell me what you want me to remind you about."
             )
         }
-        val timeHintMatch = Regex("\\b(?:at|around|by)\\s+([0-9]{1,2}(?::[0-9]{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)?)", RegexOption.IGNORE_CASE)
-            .find(clean)
+        val timeHintMatch = Regex(
+            "\\b(?:at|around|by)\\s+([0-9]{1,2}(?::[0-9]{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)?)",
+            RegexOption.IGNORE_CASE
+        ).find(clean)
         val hint = timeHintMatch?.groupValues?.getOrNull(1)?.trim().orEmpty()
         remindersStore.addReminder(title = clean, scheduleHint = hint)
         usageStatsRepository.recordAgentAction()
@@ -370,18 +838,6 @@ class VoiceTaskExecutor(
         )
     }
 
-    private suspend fun openSettingsResult(label: String, action: String): VoiceTaskExecutionResult {
-        val launched = deviceController.openAndroidSettings(action)
-        if (launched) usageStatsRepository.recordAgentAction()
-        return VoiceTaskExecutionResult(
-            handledLocally = true,
-            actionTitle = label,
-            actionDetail = if (launched) "Opened" else "Unavailable",
-            succeeded = launched,
-            spokenReply = if (launched) "Opening $label." else "Unable to open $label on this device."
-        )
-    }
-
     private suspend fun openAlarmsResult(): VoiceTaskExecutionResult {
         val launched = deviceController.openClockAlarms()
         if (launched) usageStatsRepository.recordAgentAction()
@@ -452,6 +908,97 @@ class VoiceTaskExecutor(
         )
     }
 
+    private fun DeviceControlOutcome.toVoiceResult(title: String): VoiceTaskExecutionResult =
+        VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = title,
+            actionDetail = detail.ifBlank { null },
+            succeeded = succeeded,
+            spokenReply = message
+        )
+
+    private fun extractVolumePercentCommand(lower: String): Int? {
+        if (!lower.contains("volume")) return null
+        val match = Regex("(?:volume|sound).*?(\\d{1,3})\\s*(?:%|percent)?").find(lower)
+            ?: return null
+        val number = match.groupValues[1].toIntOrNull() ?: return null
+        return number.coerceIn(0, 100)
+    }
+
+    private fun parseTimerSeconds(lower: String): Int? {
+        val hourMatch = Regex("(\\d+)\\s*(?:hour|hours|hr|hrs|ghanta|ghante)").find(lower)
+        val minMatch = Regex("(\\d+)\\s*(?:minute|minutes|min|mins|mint|m)").find(lower)
+        val secMatch = Regex("(\\d+)\\s*(?:second|seconds|sec|secs|s)").find(lower)
+        val hours = hourMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val mins = minMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val secs = secMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val total = (hours * 3600) + (mins * 60) + secs
+        return total.takeIf { it > 0 }
+    }
+
+    private fun parseColonTime(raw: String): Pair<Int, Int>? {
+        val match = Regex("^(\\d{1,2}):(\\d{2})$").find(raw.trim()) ?: return null
+        val h = match.groupValues[1].toIntOrNull()?.coerceIn(0, 23) ?: return null
+        val m = match.groupValues[2].toIntOrNull()?.coerceIn(0, 59) ?: return null
+        return h to m
+    }
+
+    private fun parseAlarmTime(lower: String): Pair<Int, Int>? {
+        val match = Regex(
+            "(?:for|at|subah|shaam|sham|raat|dopahar)?\\s*(\\d{1,2})(?:[:\\s](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|baje)?"
+        ).find(lower) ?: return null
+
+        val rawHour = match.groupValues[1].toIntOrNull() ?: return null
+        if (rawHour !in 0..23) return null
+        val minute = match.groupValues[2].toIntOrNull()?.coerceIn(0, 59) ?: 0
+        val suffix = match.groupValues[3].lowercase(Locale.ROOT)
+        val isPmContext = suffix.startsWith("p") || lower.contains("shaam") || lower.contains("sham") || lower.contains("raat")
+        val isAmContext = suffix.startsWith("a") || lower.contains("subah") || lower.contains("morning")
+
+        val hour24 = when {
+            isPmContext && rawHour in 1..11 -> rawHour + 12
+            isAmContext && rawHour == 12 -> 0
+            else -> rawHour
+        }
+        return hour24 to minute
+    }
+
+    private fun format12HourTime(hour24: Int, minute: Int): String {
+        val period = if (hour24 >= 12) "PM" else "AM"
+        val hour12 = when {
+            hour24 == 0 -> 12
+            hour24 > 12 -> hour24 - 12
+            else -> hour24
+        }
+        return String.format(Locale.US, "%d:%02d %s", hour12, minute, period)
+    }
+
+    private fun formatDuration(seconds: Int): String {
+        val h = seconds / 3600
+        val m = (seconds % 3600) / 60
+        val s = seconds % 60
+        return buildList {
+            if (h > 0) add("$h hr")
+            if (m > 0) add("$m min")
+            if (s > 0 || isEmpty()) add("$s sec")
+        }.joinToString(" ")
+    }
+
+    private fun extractCallTarget(text: String): String? {
+        val clean = text.trim()
+        val lower = clean.lowercase(Locale.ROOT)
+        extractAfterPrefixes(clean, listOf("call ", "dial ", "phone "))?.let { target ->
+            if (target.isNotBlank()) return target
+        }
+        val hindiSuffixes = listOf(" par call karo", " pe call karo", " ko call karo", " dial karo")
+        for (suffix in hindiSuffixes) {
+            if (lower.endsWith(suffix) && clean.length > suffix.length) {
+                return clean.substring(0, clean.length - suffix.length).trim()
+            }
+        }
+        return null
+    }
+
     private fun extractAfterPrefixes(text: String, prefixes: List<String>): String? {
         val lower = text.lowercase(Locale.ROOT)
         for (prefix in prefixes) {
@@ -511,12 +1058,26 @@ class VoiceTaskExecutor(
     companion object {
         private val ACTION_TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)(?:\\|([^|\\]]*))?(?:\\|([^\\]]*))?]]")
 
-        const val VOICE_AGENT_SYSTEM_ADDON = """You are Aaryo's Voice Command Executor. The user expects you to perform tasks directly on their voice command.
+        const val VOICE_AGENT_SYSTEM_ADDON = """You are Aaryo's Voice Command & Phone Control Executor. The user expects you to perform tasks directly on their voice command within Android & Google Play rules.
 When the user asks to perform one of these REAL on-device actions (in English, Hindi, or Hinglish), append ONE tag at the very end of your reply:
+- Toggle flashlight: [[ACTION:FLASHLIGHT|on]] or [[ACTION:FLASHLIGHT|off]]
+- Volume or mute: [[ACTION:VOLUME|up]] (or down / mute / unmute / 0-100)
+- Media playback: [[ACTION:MEDIA|play_pause]] (or next / previous / stop)
+- Set alarm (24h HH:MM): [[ACTION:SET_ALARM|07:30|Wake up]]
+- Set countdown timer (seconds): [[ACTION:SET_TIMER|300|Tea timer]]
+- Open camera: [[ACTION:OPEN_CAMERA|photo]] (or video)
+- Dial phone number: [[ACTION:DIAL_NUMBER|9876543210]] (pre-fills Dialer; user taps Call)
+- Compose SMS draft: [[ACTION:COMPOSE_SMS|optional_number|Message body]]
+- Compose Email draft: [[ACTION:COMPOSE_EMAIL|optional_email|Email body]]
+- Open WhatsApp draft: [[ACTION:WHATSAPP_MESSAGE|optional_digits|Message body]]
+- Maps navigation or place search: [[ACTION:OPEN_MAPS|India Gate Delhi|navigate]] (or search)
+- YouTube search: [[ACTION:YOUTUBE_SEARCH|search query]]
+- Open Android Quick Panel / Settings: [[ACTION:SETTINGS_PANEL|wifi]] (or internet / volume / nfc / bluetooth / display / battery / location / general)
+- Copy text to clipboard: [[ACTION:COPY_TEXT|text]]
+- Share text: [[ACTION:SHARE_TEXT|text]]
 - Save a note: [[ACTION:SAVE_NOTE|Short Title|Note content]]
 - Add a reminder: [[ACTION:ADD_REMINDER|Reminder text|Optional time hint]]
 - Open an installed app: [[ACTION:OPEN_APP|App Name]]
-- Open system/wifi/bluetooth settings: [[ACTION:OPEN_SETTINGS|general]] (or wifi / bluetooth)
 - Open alarms/clock: [[ACTION:OPEN_ALARMS]]
 - Create a calendar event: [[ACTION:OPEN_CALENDAR|Event Title]]
 - Open phone dialer: [[ACTION:OPEN_DIALER]]
@@ -527,6 +1088,7 @@ When the user asks to perform one of these REAL on-device actions (in English, H
 Rules:
 - Only emit a tag when the user clearly asks you to perform that action.
 - For general questions or conversation, answer concisely in natural spoken language with NO tag.
-- Never claim an unsupported hardware action (like toggling flashlight or sending SMS directly) was completed."""
+- Be honest about Android security boundaries: never claim you silently toggled Wi-Fi/mobile data, silently placed a call/SMS without user confirmation, or clicked inside third-party apps."""
     }
 }
+

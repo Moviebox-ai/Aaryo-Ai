@@ -29,9 +29,15 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledIconButton
@@ -352,8 +358,8 @@ fun VoiceAssistantScreen(
                                     OutlinedTextField(
                                         value = uiState.commandInput,
                                         onValueChange = viewModel::onCommandInputChanged,
-                                        label = { Text("Speak or type a task command") },
-                                        placeholder = { Text("e.g. Open YouTube, Save note..., Calculate 24*7") },
+                                        label = { Text("Speak or type a phone command") },
+                                        placeholder = { Text("e.g. Torch on, Volume up, Set alarm 7 AM, Dial...") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
@@ -379,14 +385,39 @@ fun VoiceAssistantScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Flashlight on") },
+                                        label = { Text("Flashlight On") },
+                                        leadingIcon = { Icon(Icons.Rounded.FlashlightOn, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Flashlight off") },
+                                        label = { Text("Flashlight Off") },
+                                        leadingIcon = { Icon(Icons.Rounded.FlashlightOff, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Volume up") },
+                                        label = { Text("Volume Up") },
+                                        leadingIcon = { Icon(Icons.Rounded.VolumeUp, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Wi-Fi panel") },
+                                        label = { Text("Wi-Fi Panel") },
+                                        leadingIcon = { Icon(Icons.Rounded.Wifi, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Set timer for 5 minutes") },
+                                        label = { Text("5m Timer") },
+                                        leadingIcon = { Icon(Icons.Rounded.Timer, contentDescription = null) }
+                                    )
+                                    AssistChip(
+                                        onClick = { viewModel.executeVoiceCommand("Open camera") },
+                                        label = { Text("Camera") },
+                                        leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) }
+                                    )
+                                    AssistChip(
                                         onClick = { viewModel.executeVoiceCommand("Check battery and storage") },
                                         label = { Text("Battery & Storage") },
                                         leadingIcon = { Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null) }
-                                    )
-                                    AssistChip(
-                                        onClick = { viewModel.executeVoiceCommand("Open settings") },
-                                        label = { Text("Open Settings") },
-                                        leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) }
                                     )
                                     AssistChip(
                                         onClick = { viewModel.executeVoiceCommand("Open alarms") },
@@ -394,14 +425,17 @@ fun VoiceAssistantScreen(
                                         leadingIcon = { Icon(Icons.Rounded.Alarm, contentDescription = null) }
                                     )
                                     AssistChip(
-                                        onClick = { viewModel.executeVoiceCommand("Read my notes") },
-                                        label = { Text("Read Notes") }
-                                    )
-                                    AssistChip(
-                                        onClick = { viewModel.executeVoiceCommand("Show reminders") },
-                                        label = { Text("Reminders") }
+                                        onClick = { viewModel.executeVoiceCommand("Open settings") },
+                                        label = { Text("Settings") },
+                                        leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) }
                                     )
                                 }
+
+                                Text(
+                                    text = "Direct controls: Torch, Volume/Mute, Media Play/Next, Timers & Alarms, Camera, Apps, Maps, YouTube, Dial/SMS drafts & System Quick Panels.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

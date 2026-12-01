@@ -1,6 +1,12 @@
 package com.example
 
+import android.app.Application
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.AlarmClock
+import android.provider.MediaStore
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,6 +70,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -186,6 +193,87 @@ class Stage1FoundationRobolectricTest {
 
         val today = usageStatsRepository.observeTodayUsage().first()
         assertEquals(5, today?.agentActions)
+    }
+
+    @Test
+    fun `voice task executor runs real phone controls and dispatches compliant intents`() = runTest {
+        val notesStore = LocalNotesStore(context, moshi).also { it.clearAll() }
+        val remindersStore = LocalRemindersStore(context, moshi).also { it.clearAll() }
+        val executor = VoiceTaskExecutor(
+            deviceController = DeviceController(context),
+            notesStore = notesStore,
+            remindersStore = remindersStore,
+            usageStatsRepository = usageStatsRepository
+        )
+        val shadowApp = Shadows.shadowOf(context as Application)
+
+        // Flashlight returns a truthful result (on Robolectric without flash hardware, handled cleanly)
+        val torchRes = executor.tryExecuteDirectCommand("Torch jalao")
+        assertNotNull(torchRes)
+        assertTrue(torchRes!!.handledLocally)
+
+        // Volume & Media dispatch cleanly
+        val volUp = executor.tryExecuteDirectCommand("Volume up")
+        assertNotNull(volUp)
+        assertTrue(volUp!!.succeeded)
+
+        val volPct = executor.tryExecuteDirectCommand("Set volume 50 percent")
+        assertNotNull(volPct)
+        assertTrue(volPct!!.succeeded)
+
+        val mediaNext = executor.tryExecuteDirectCommand("Agla gaana")
+        assertNotNull(mediaNext)
+        assertTrue(mediaNext!!.succeeded)
+
+        // Countdown timer intent
+        val timerRes = executor.tryExecuteDirectCommand("5 minute ka timer lagao")
+        assertNotNull(timerRes)
+        assertTrue(timerRes!!.succeeded)
+        val timerIntent = shadowApp.nextStartedActivity
+        assertEquals(AlarmClock.ACTION_SET_TIMER, timerIntent.action)
+        assertEquals(300, timerIntent.getIntExtra(AlarmClock.EXTRA_LENGTH, -1))
+
+        // Alarm intent
+        val alarmRes = executor.tryExecuteDirectCommand("Subah 6:30 baje ka alarm lagao")
+        assertNotNull(alarmRes)
+        assertTrue(alarmRes!!.succeeded)
+        val alarmIntent = shadowApp.nextStartedActivity
+        assertEquals(AlarmClock.ACTION_SET_ALARM, alarmIntent.action)
+        assertEquals(6, alarmIntent.getIntExtra(AlarmClock.EXTRA_HOUR, -1))
+        assertEquals(30, alarmIntent.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
+
+        // Camera intent
+        val camRes = executor.tryExecuteDirectCommand("Open camera")
+        assertNotNull(camRes)
+        assertTrue(camRes!!.succeeded)
+        assertEquals(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, shadowApp.nextStartedActivity.action)
+
+        // Dial number intent (ACTION_DIAL, Play-Policy safe)
+        val dialRes = executor.tryExecuteDirectCommand("Call 9876543210")
+        assertNotNull(dialRes)
+        assertTrue(dialRes!!.succeeded)
+        val dialIntent = shadowApp.nextStartedActivity
+        assertEquals(Intent.ACTION_DIAL, dialIntent.action)
+        assertEquals("tel:9876543210", dialIntent.dataString)
+
+        // Wi-Fi Quick Settings Panel on Android 10+
+        val wifiPanelRes = executor.tryExecuteDirectCommand("Wi-Fi panel")
+        assertNotNull(wifiPanelRes)
+        assertTrue(wifiPanelRes!!.succeeded)
+        assertEquals(Settings.Panel.ACTION_WIFI, shadowApp.nextStartedActivity.action)
+
+        // YouTube search & Gemini action tags
+        val ytTagRes = executor.processGeminiResponse("Opening YouTube search.\n[[ACTION:YOUTUBE_SEARCH|lofi study music]]")
+        assertTrue(ytTagRes.succeeded)
+        val ytIntent = shadowApp.nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, ytIntent.action)
+        assertTrue(ytIntent.dataString.orEmpty().contains("youtube.com/results"))
+
+        // Clipboard copy via Gemini action tag
+        val copyTagRes = executor.processGeminiResponse("Copied.\n[[ACTION:COPY_TEXT|AARYO-9942]]")
+        assertTrue(copyTagRes.succeeded)
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals("AARYO-9942", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
     }
 
     @Test
