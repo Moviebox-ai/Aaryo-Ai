@@ -55,10 +55,10 @@ class ExampleRobolectricTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `app name resource is GemChat`() {
+    fun `app name resource is Aaryo AI`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("GemChat", appName)
+        assertEquals("Aaryo AI", appName)
     }
 
     @Test

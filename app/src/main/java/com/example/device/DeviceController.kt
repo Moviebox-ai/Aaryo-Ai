@@ -136,7 +136,7 @@ class DeviceController(
             .mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                 if (pkg == appContext.packageName) return@mapNotNull null
-                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty()
+                val label = info.loadLabel(pm).toString().trim()
                 if (label.isEmpty()) return@mapNotNull null
                 LaunchableAppInfo(label = label, packageName = pkg)
             }
