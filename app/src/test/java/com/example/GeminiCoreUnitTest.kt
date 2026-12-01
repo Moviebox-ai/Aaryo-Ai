@@ -207,4 +207,14 @@ class GeminiCoreUnitTest {
         assertEquals("gemini-pro-latest", filtered[1].id)
         assertEquals("gemini-flash-latest", AppConfig.normalizeModelId("models/gemini-flash-latest"))
     }
+
+    @Test
+    fun `error handler extracts clean message from Google Gemini 503 JSON error payload`() {
+        val raw503 = """{"error":{"code":503,"message":"The model is overloaded. Please try again later.","status":"UNAVAILABLE"}}"""
+        val mapped = ErrorHandler.mapHttpCode(503, raw503, "gemini-3.8-flash")
+        assertTrue(mapped is AppError.ServerError)
+        val serverErr = mapped as AppError.ServerError
+        assertEquals(503, serverErr.statusCode)
+        assertEquals("The model is overloaded. Please try again later.", serverErr.technicalDetail)
+    }
 }

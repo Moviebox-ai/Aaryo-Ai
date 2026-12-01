@@ -43,30 +43,31 @@ object ErrorHandler {
         modelId: String = ""
     ): AppError {
         val body = errorBodyMessage.orEmpty()
+        val parsedMessage = extractReadableApiMessage(body)
         return when (code) {
             400 -> {
                 if (body.contains("API_KEY_INVALID", ignoreCase = true) ||
                     body.contains("API key not valid", ignoreCase = true)
                 ) {
-                    AppError.InvalidApiKey(sanitizeDetail(body))
+                    AppError.InvalidApiKey(parsedMessage)
                 } else {
-                    AppError.MalformedResponse(sanitizeDetail(body))
+                    AppError.MalformedResponse(parsedMessage)
                 }
             }
-            401 -> AppError.Unauthorized(sanitizeDetail(body))
+            401 -> AppError.Unauthorized(parsedMessage)
             403 -> {
                 if (body.contains("API_KEY", ignoreCase = true) ||
                     body.contains("key", ignoreCase = true)
                 ) {
-                    AppError.InvalidApiKey(sanitizeDetail(body))
+                    AppError.InvalidApiKey(parsedMessage)
                 } else {
-                    AppError.Unauthorized(sanitizeDetail(body))
+                    AppError.Unauthorized(parsedMessage)
                 }
             }
             404 -> AppError.ModelNotFound(modelId)
-            429 -> AppError.RateLimitExceeded(sanitizeDetail(body))
+            429 -> AppError.RateLimitExceeded(parsedMessage)
             408, 504 -> AppError.RequestTimeout
-            in 500..599 -> AppError.ServerError(code, sanitizeDetail(body))
+            in 500..599 -> AppError.ServerError(code, parsedMessage)
             else -> AppError.Unknown("HTTP $code")
         }
     }
@@ -78,7 +79,14 @@ object ErrorHandler {
             is AppError.Unauthorized -> context.getString(R.string.error_unauthorized)
             is AppError.RateLimitExceeded -> context.getString(R.string.error_rate_limit)
             AppError.NoInternet -> context.getString(R.string.error_no_internet)
-            is AppError.ServerError -> context.getString(R.string.error_server)
+            is AppError.ServerError -> {
+                val detail = error.technicalDetail?.take(120)
+                if (!detail.isNullOrBlank()) {
+                    context.getString(R.string.error_server_with_detail, error.statusCode, detail)
+                } else {
+                    context.getString(R.string.error_server)
+                }
+            }
             AppError.RequestTimeout -> context.getString(R.string.error_timeout)
             AppError.EmptyResponse -> context.getString(R.string.error_empty_response)
             is AppError.BlockedResponse ->
@@ -88,6 +96,26 @@ object ErrorHandler {
             AppError.UserCancelled -> context.getString(R.string.error_cancelled)
             is AppError.Unknown -> context.getString(R.string.error_unknown)
         }
+    }
+
+    /**
+     * Parses standard Google Gemini JSON error payloads (`{"error":{"message":"..."}}`)
+     * into a concise, sanitized human-readable string without leaking credentials.
+     */
+    internal fun extractReadableApiMessage(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        val extracted = if (trimmed.startsWith("{")) {
+            val match = Regex("\"message\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").find(trimmed)
+            match?.groupValues?.getOrNull(1)
+                ?.replace("\\\"", "\"")
+                ?.replace("\\n", " ")
+                ?.takeIf { it.isNotBlank() }
+                ?: trimmed
+        } else {
+            trimmed
+        }
+        return sanitizeDetail(extracted)?.take(180)
     }
 
     private fun extractErrorMessageSafe(exception: HttpException): String? {

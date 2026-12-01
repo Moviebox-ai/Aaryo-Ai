@@ -7,7 +7,6 @@ import com.example.core.error.ErrorHandler
 import com.example.core.network.NetworkConnectivityMonitor
 import com.example.data.remote.dto.GeminiContentDto
 import com.example.data.remote.dto.GeminiGenerateContentRequest
-import com.example.data.remote.dto.GeminiGenerationConfigDto
 import com.example.data.remote.dto.GeminiModelInfoResponse
 import com.example.data.remote.dto.GeminiPartDto
 import com.example.domain.model.ChatMessage
@@ -51,9 +50,7 @@ class GeminiRemoteDataSource(
         val request = GeminiGenerateContentRequest(
             contents = contents,
             systemInstruction = sysInstructionDto,
-            generationConfig = GeminiGenerationConfigDto(
-                temperature = 0.7f
-            )
+            generationConfig = null
         )
 
         try {

@@ -121,6 +121,7 @@
     <string name="error_rate_limit">API rate limit reached. Please wait a moment before sending another message.</string>
     <string name="error_no_internet">No internet connection. Check your Wi-Fi or mobile data and retry.</string>
     <string name="error_server">Google Gemini servers encountered a temporary error. Please try again shortly.</string>
+    <string name="error_server_with_detail">Gemini server busy (HTTP %1$d): %2$s</string>
     <string name="error_timeout">The request timed out while waiting for Gemini. Check your connection and retry.</string>
     <string name="error_empty_response">Gemini returned an empty response. Try rephrasing your message.</string>
     <string name="error_blocked_response">This response was blocked by Gemini safety filters (%1$s). Try adjusting your prompt.</string>

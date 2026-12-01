@@ -14,6 +14,7 @@ import com.example.domain.model.MessageStatus
 import com.example.domain.repository.ApiKeyRepository
 import com.example.domain.repository.GeminiRepository
 import com.example.domain.repository.SettingsRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,8 @@ class GeminiRepositoryImpl(
     private val remoteDataSource: GeminiRemoteDataSource,
     private val chatDataSource: ChatDataSource,
     private val apiKeyRepository: ApiKeyRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val retryDelayMillis: Long = DEFAULT_RETRY_DELAY_MS
 ) : GeminiRepository {
 
     override val messages: StateFlow<List<ChatMessage>> = chatDataSource.messages
@@ -45,24 +47,70 @@ class GeminiRepositoryImpl(
         }
 
         val cleanModelId = AppConfig.normalizeModelId(modelId)
+        val baseUrl = settings.effectiveBaseUrl
+        val key = apiKey.orEmpty()
+
         var result = remoteDataSource.generateContent(
-            baseUrl = settings.effectiveBaseUrl,
-            apiKey = apiKey.orEmpty(),
+            baseUrl = baseUrl,
+            apiKey = key,
             modelId = cleanModelId,
             history = conversationHistory
         )
 
-        // Automatic self-healing if the saved/selected model returns 404 (e.g. retired model snapshot)
+        // 1. Transient server error (HTTP 500/502/503): retry same model once with short backoff,
+        // then seamlessly fall back to healthy alternate live models if the primary model is overloaded.
+        if (result is GeminiResult.Failure && result.error is AppError.ServerError) {
+            if (retryDelayMillis > 0L) {
+                delay(retryDelayMillis)
+            }
+            val sameModelRetry = remoteDataSource.generateContent(
+                baseUrl = baseUrl,
+                apiKey = key,
+                modelId = cleanModelId,
+                history = conversationHistory
+            )
+            result = sameModelRetry
+
+            if (result is GeminiResult.Failure && result.error is AppError.ServerError) {
+                val alternateCandidates = buildFallbackModelCandidates(
+                    failedModelId = cleanModelId,
+                    baseUrl = baseUrl,
+                    apiKey = key,
+                    maxCandidates = 2
+                )
+                for (candidateId in alternateCandidates) {
+                    val altResult = remoteDataSource.generateContent(
+                        baseUrl = baseUrl,
+                        apiKey = key,
+                        modelId = candidateId,
+                        history = conversationHistory
+                    )
+                    if (altResult is GeminiResult.Success) {
+                        result = altResult
+                        break
+                    } else if (altResult is GeminiResult.Failure &&
+                        altResult.error !is AppError.ServerError &&
+                        altResult.error !is AppError.ModelNotFound
+                    ) {
+                        result = altResult
+                        break
+                    }
+                }
+            }
+        }
+
+        // 2. Model not found (HTTP 404, e.g. retired model snapshot): self-heal to a working live model.
         if (result is GeminiResult.Failure && result.error is AppError.ModelNotFound) {
             val fallbackCandidates = buildFallbackModelCandidates(
                 failedModelId = cleanModelId,
-                baseUrl = settings.effectiveBaseUrl,
-                apiKey = apiKey.orEmpty()
+                baseUrl = baseUrl,
+                apiKey = key,
+                maxCandidates = 3
             )
             for (candidateId in fallbackCandidates) {
                 val retryResult = remoteDataSource.generateContent(
-                    baseUrl = settings.effectiveBaseUrl,
-                    apiKey = apiKey.orEmpty(),
+                    baseUrl = baseUrl,
+                    apiKey = key,
                     modelId = candidateId,
                     history = conversationHistory
                 )
@@ -70,7 +118,10 @@ class GeminiRepositoryImpl(
                     settingsRepository.setSelectedModel(candidateId)
                     result = retryResult
                     break
-                } else if (retryResult is GeminiResult.Failure && retryResult.error !is AppError.ModelNotFound) {
+                } else if (retryResult is GeminiResult.Failure &&
+                    retryResult.error !is AppError.ModelNotFound &&
+                    retryResult.error !is AppError.ServerError
+                ) {
                     result = retryResult
                     break
                 }
@@ -113,23 +164,29 @@ class GeminiRepositoryImpl(
     private suspend fun buildFallbackModelCandidates(
         failedModelId: String,
         baseUrl: String,
-        apiKey: String
+        apiKey: String,
+        maxCandidates: Int
     ): List<String> {
-        val liveModels = when (val fetched = remoteDataSource.fetchAvailableModels(baseUrl, apiKey)) {
-            is GeminiResult.Success -> {
-                if (fetched.data.isNotEmpty()) {
-                    _availableModels.value = fetched.data
+        val existingLive = _availableModels.value.map { it.id }
+        val liveModels = if (existingLive != AppConfig.supportedModels.map { it.id } && existingLive.isNotEmpty()) {
+            existingLive
+        } else {
+            when (val fetched = remoteDataSource.fetchAvailableModels(baseUrl, apiKey)) {
+                is GeminiResult.Success -> {
+                    if (fetched.data.isNotEmpty()) {
+                        _availableModels.value = fetched.data
+                    }
+                    fetched.data.map { it.id }
                 }
-                fetched.data.map { it.id }
+                is GeminiResult.Failure -> emptyList()
             }
-            is GeminiResult.Failure -> emptyList()
         }
 
-        return (listOf(AppConstants.DEFAULT_MODEL_ID) + liveModels + AppConfig.supportedModels.map { it.id })
+        return (liveModels + listOf(AppConstants.DEFAULT_MODEL_ID) + AppConfig.supportedModels.map { it.id })
             .map { AppConfig.normalizeModelId(it) }
             .distinct()
             .filterNot { it.equals(failedModelId, ignoreCase = true) }
-            .take(3)
+            .take(maxCandidates)
     }
 
     override fun appendMessage(message: ChatMessage) {
@@ -142,5 +199,9 @@ class GeminiRepositoryImpl(
 
     override fun clearSession() {
         chatDataSource.clearMessages()
+    }
+
+    companion object {
+        private const val DEFAULT_RETRY_DELAY_MS = 800L
     }
 }
