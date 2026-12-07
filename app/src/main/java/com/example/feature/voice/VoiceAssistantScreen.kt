@@ -237,7 +237,7 @@ fun VoiceAssistantScreen(
                                     } else {
                                         uiState.audioLevel
                                     },
-                                    size = 196.dp,
+                                    size = 224.dp,
                                     centerLabel = centerCoreLabel,
                                     contentDesc = "Toggle live Hello Aaryo microphone",
                                     onClick = handleLiveMicAction,
