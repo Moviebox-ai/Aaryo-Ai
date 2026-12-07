@@ -21,13 +21,13 @@ enum class HudAccentPreset(
 ) {
     CYAN("cyan", "Arc Cyan", 0xFF16D9E8, 0xFF398BFF),
     ELECTRIC_BLUE("electric_blue", "Electric Cobalt", 0xFF398BFF, 0xFF16D9E8),
-    VIOLET("violet", "Quantum Violet", 0xFF8B5CF6, 0xFF16D9E8),
+    VIOLET("violet", "Neon Purple", 0xFFA855F7, 0xFF38BDF8),
     EMERALD("emerald", "Matrix Emerald", 0xFF22C55E, 0xFF16D9E8),
     AMBER("amber", "Solar Amber", 0xFFFFB84D, 0xFF398BFF);
 
     companion object {
         fun fromStorageKey(value: String?): HudAccentPreset =
-            entries.firstOrNull { it.storageKey == value } ?: CYAN
+            entries.firstOrNull { it.storageKey == value } ?: VIOLET
     }
 }
 
@@ -142,7 +142,7 @@ object AppConfig {
 
 data class UserSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
-    val accentPreset: HudAccentPreset = HudAccentPreset.CYAN,
+    val accentPreset: HudAccentPreset = HudAccentPreset.VIOLET,
     val selectedModelId: String = AppConstants.DEFAULT_MODEL_ID,
     val customProxyBaseUrl: String = "",
     val language: AssistantLanguage = AssistantLanguage.BILINGUAL,
