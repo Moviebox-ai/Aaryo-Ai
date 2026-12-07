@@ -354,7 +354,7 @@ class Stage1FoundationRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_jarvis_visualizer").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_start_chat_button").performClick()
+        composeTestRule.onNodeWithTag("home_start_chat_button").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(chatOpened)
     }
 
