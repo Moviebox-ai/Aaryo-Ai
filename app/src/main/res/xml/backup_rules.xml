@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="sharedpref" path="secure_gemini_credentials.xml" />
+    <!-- Aaryo stores chat history, notes, reminders, DataStore sessions, and credentials locally.
+         Do not copy any app data into cloud/device backups. -->
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
 </full-backup-content>

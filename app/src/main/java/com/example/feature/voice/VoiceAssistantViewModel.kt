@@ -25,6 +25,7 @@ import com.example.voice.SoundEffectsPlayer
 import com.example.voice.SpeechRecognizerController
 import com.example.voice.TextToSpeechController
 import com.example.voice.VoiceTaskExecutor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -423,14 +424,17 @@ class VoiceAssistantViewModel(
         val hasWakeWord = AaryoPersonality.containsWakeWord(clean)
 
         if (!current.awaitingFollowUpCommand && directWakeEnabled) {
+            // The Voice screen is already an explicit, foreground microphone session.
+            // Accept normal speech without requiring the optional wake phrase.
             if (!hasWakeWord) {
                 _uiState.update {
                     it.copy(
-                        wakeWordDetected = false,
-                        partialTranscript = ""
+                        wakeWordDetected = true,
+                        partialTranscript = "",
+                        errorText = null
                     )
                 }
-                scheduleNextHandsFreeCycle(delayMs = 300L)
+                executeVoiceCommand(clean)
                 return
             }
 
@@ -685,72 +689,60 @@ class VoiceAssistantViewModel(
 
         activeQueryJob?.cancel()
         activeQueryJob = viewModelScope.launch {
-            val settings = _uiState.value.settings
-
-            // Stage A: Fast deterministic local command execution (works offline too)
-            val localExecution = voiceTaskExecutor.tryExecuteDirectCommand(clean)
-            if (localExecution != null) {
-                soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
-                recordInteraction(
-                    transcript = clean,
-                    reply = localExecution.spokenReply,
-                    actionTitle = localExecution.actionTitle,
-                    actionSucceeded = localExecution.succeeded
-                )
-                speakIfEnabled(localExecution.spokenReply, keepFollowUpOpen = false)
-                runCatching { usageStatsRepository.recordVoiceCommand() }
-                return@launch
-            }
-
-            runCatching { usageStatsRepository.recordVoiceCommand() }
-
-            // Stage B: Natural-language understanding & tool routing via Gemini
-            val userMsg = ChatMessage(role = MessageRole.USER, content = clean)
-            geminiRepository.appendMessage(userMsg)
-            val result = geminiRepository.generateReplyWithInstruction(
-                conversationHistory = geminiRepository.messages.value,
-                modelId = settings.selectedModelId,
-                additionalInstruction = VoiceTaskExecutor.VOICE_AGENT_SYSTEM_ADDON
-            )
-
-            when (result) {
-                is GeminiResult.Success -> {
-                    val outcome = voiceTaskExecutor.processGeminiResponse(result.data.text)
-                    geminiRepository.appendMessage(
-                        ChatMessage(
-                            role = MessageRole.MODEL,
-                            content = outcome.spokenReply,
-                            modelId = result.data.modelId
-                        )
-                    )
+            try {
+                val settings = _uiState.value.settings
+                val localExecution = voiceTaskExecutor.tryExecuteDirectCommand(clean)
+                if (localExecution != null) {
                     soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
-                    recordInteraction(
-                        transcript = clean,
-                        reply = outcome.spokenReply,
-                        actionTitle = outcome.actionTitle,
-                        actionSucceeded = outcome.succeeded
-                    )
-                    speakIfEnabled(outcome.spokenReply, keepFollowUpOpen = false)
+                    recordInteraction(clean, localExecution.spokenReply, localExecution.actionTitle, localExecution.succeeded)
+                    speakIfEnabled(localExecution.spokenReply, keepFollowUpOpen = false)
+                    runCatching { usageStatsRepository.recordVoiceCommand() }
+                    return@launch
                 }
-                is GeminiResult.Failure -> {
-                    val friendly = when (result.error) {
-                        is AppError.MissingApiKey ->
-                            "Local phone controls work offline anytime. Add your Gemini API key in Settings for AI replies."
-                        is AppError.NoInternet ->
-                            "No internet connection detected. Offline phone controls still work—reconnect for Gemini AI replies."
-                        else -> ErrorHandler.safeDetail(result.error.technicalDetail)
-                            ?: "Unable to reach Gemini right now. Please try again."
-                    }
-                    _uiState.update {
-                        it.copy(
-                            phase = VoiceSessionPhase.ERROR,
-                            lastReply = friendly,
-                            lastActionBadge = null,
-                            errorText = friendly
+
+                runCatching { usageStatsRepository.recordVoiceCommand() }
+                val userMsg = ChatMessage(role = MessageRole.USER, content = clean)
+                geminiRepository.appendMessage(userMsg)
+                val result = geminiRepository.generateReplyWithInstruction(
+                    conversationHistory = geminiRepository.messages.value,
+                    modelId = settings.selectedModelId,
+                    additionalInstruction = VoiceTaskExecutor.VOICE_AGENT_SYSTEM_ADDON
+                )
+
+                when (result) {
+                    is GeminiResult.Success -> {
+                        val outcome = voiceTaskExecutor.processGeminiResponse(result.data.text)
+                        geminiRepository.appendMessage(
+                            ChatMessage(role = MessageRole.MODEL, content = outcome.spokenReply, modelId = result.data.modelId)
                         )
+                        soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
+                        recordInteraction(clean, outcome.spokenReply, outcome.actionTitle, outcome.succeeded)
+                        speakIfEnabled(outcome.spokenReply, keepFollowUpOpen = false)
                     }
-                    scheduleNextHandsFreeCycle(delayMs = 1500L)
+                    is GeminiResult.Failure -> {
+                        val friendly = when (result.error) {
+                            is AppError.MissingApiKey ->
+                                "Local phone controls work offline anytime. Add your Gemini API key in Settings for AI replies."
+                            is AppError.NoInternet ->
+                                "No internet connection detected. Offline phone controls still work—reconnect for Gemini AI replies."
+                            else -> ErrorHandler.safeDetail(result.error.technicalDetail)
+                                ?: "Unable to reach Gemini right now. Please try again."
+                        }
+                        _uiState.update {
+                            it.copy(phase = VoiceSessionPhase.ERROR, lastReply = friendly, lastActionBadge = null, errorText = friendly)
+                        }
+                        scheduleNextHandsFreeCycle(delayMs = 1500L)
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                val detail = exception.message?.take(120) ?: "unexpected error"
+                val friendly = "Aaryo could not complete that request. Please try again. ($detail)"
+                _uiState.update {
+                    it.copy(phase = VoiceSessionPhase.ERROR, lastReply = friendly, lastActionBadge = null, errorText = friendly)
+                }
+                scheduleNextHandsFreeCycle(delayMs = 1500L)
             }
         }
     }
