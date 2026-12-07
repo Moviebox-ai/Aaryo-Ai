@@ -36,7 +36,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalGemChatExtendedColors
 
 /**
- * Battery-efficient static atmospheric HUD backdrop featuring subtle radial cyan glow
+ * Battery-efficient atmospheric backdrop with layered violet/blue plasma glows
  * and hairline technical telemetry grid.
  */
 @Composable
@@ -46,7 +46,8 @@ fun HudBackdrop(
 ) {
     val extended = LocalGemChatExtendedColors.current
     val baseBg = MaterialTheme.colorScheme.background
-    val glowCyan = extended.hudGlowCyan
+    val glowViolet = extended.hudGlowCyan
+    val glowBlue = extended.hudElectricBlue
     val gridColor = extended.hudGridLine
 
     Box(
@@ -54,18 +55,30 @@ fun HudBackdrop(
             .fillMaxSize()
             .background(baseBg)
             .drawBehind {
-                // Subtle upper atmospheric cyan halo
+                // Layered violet and electric-blue atmospheric halos
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            glowCyan.copy(alpha = if (extended.isDark) 0.10f else 0.08f),
+                            glowViolet.copy(alpha = if (extended.isDark) 0.18f else 0.10f),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.22f),
-                        radius = size.width * 0.85f
+                        center = Offset(size.width * 0.78f, size.height * 0.16f),
+                        radius = size.width * 0.78f
                     ),
-                    radius = size.width * 0.85f,
-                    center = Offset(size.width * 0.5f, size.height * 0.22f)
+                    radius = size.width * 0.78f,
+                    center = Offset(size.width * 0.78f, size.height * 0.16f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glowBlue.copy(alpha = if (extended.isDark) 0.11f else 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.08f, size.height * 0.68f),
+                        radius = size.width * 0.62f
+                    ),
+                    radius = size.width * 0.62f,
+                    center = Offset(size.width * 0.08f, size.height * 0.68f)
                 )
 
                 // Precision HUD micro-grid
