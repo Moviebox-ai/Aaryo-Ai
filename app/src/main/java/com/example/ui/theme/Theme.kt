@@ -35,7 +35,7 @@ data class GemChatExtendedColors(
 )
 
 val LocalGemChatExtendedColors = staticCompositionLocalOf {
-    DarkExtendedColors(HudAccentPreset.CYAN)
+    DarkExtendedColors(HudAccentPreset.VIOLET)
 }
 
 private fun buildLightColorScheme(accent: HudAccentPreset) = lightColorScheme(
@@ -141,15 +141,15 @@ private fun DarkExtendedColors(accent: HudAccentPreset): GemChatExtendedColors {
         statusConnectedContainer = StatusConnectedContainerDark,
         statusWarning = StatusWarningDark,
         statusWarningContainer = StatusWarningContainerDark,
-        userBubbleBackground = Color(0xFF0E2C47),
+        userBubbleBackground = primaryColor.copy(alpha = 0.22f),
         userBubbleContent = HudTextPrimary,
-        aiBubbleBackground = Color(0xE6101827),
+        aiBubbleBackground = Color(0xE6130D20),
         aiBubbleBorder = primaryColor.copy(alpha = 0.35f),
         hudGlowCyan = primaryColor,
         hudElectricBlue = secondaryColor,
         hudViolet = HudVioletAccent,
         hudAmber = HudAmberAccent,
-        hudGlassSurface = Color(0xD9101827),
+        hudGlassSurface = Color(0xD9130D20),
         hudGlassBorder = primaryColor.copy(alpha = 0.30f),
         hudGridLine = primaryColor.copy(alpha = 0.08f),
         isDark = true
@@ -159,7 +159,7 @@ private fun DarkExtendedColors(accent: HudAccentPreset): GemChatExtendedColors {
 @Composable
 fun GemChatTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
-    accentPreset: HudAccentPreset = HudAccentPreset.CYAN,
+    accentPreset: HudAccentPreset = HudAccentPreset.VIOLET,
     content: @Composable () -> Unit
 ) {
     val useDarkTheme = when (themeMode) {
