@@ -149,7 +149,7 @@ fun HomeDashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "AARYO AI // JARVIS",
+                                text = "AARYO AI • PERSONAL COMPANION",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     letterSpacing = 1.6.sp
@@ -256,7 +256,7 @@ fun HomeDashboardScreen(
                             )
 
                             Text(
-                                text = "Open Voice Core and say \"Hello Aaryo\" for hands-free control",
+                                text = "Activate the voice core and say \"Hello Aaryo\" for hands-free control",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
