@@ -744,7 +744,8 @@ class VoiceAssistantViewModel(
                 }
                 scheduleNextHandsFreeCycle(delayMs = 1500L)
             }
-        }    }
+        }
+    }
 
     fun deleteNote(id: String) {
         notesStore.deleteNote(id)
