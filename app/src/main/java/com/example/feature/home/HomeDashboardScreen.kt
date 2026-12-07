@@ -248,7 +248,7 @@ fun HomeDashboardScreen(
 
                             JarvisAIVisualizer(
                                 state = coreState,
-                                size = 196.dp,
+                                size = 232.dp,
                                 centerLabel = "AARYO",
                                 contentDesc = "Tap AI Core to activate voice assistant",
                                 onClick = onOpenVoice,
