@@ -203,7 +203,7 @@ fun VoiceAssistantScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
-                title = "Voice Command Core",
+                title = "Aaryo Voice Studio",
                 subtitle = "GEMINI-STYLE LIVE MIC • \"HELLO AARYO\""
             )
 
