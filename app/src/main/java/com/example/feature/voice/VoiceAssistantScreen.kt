@@ -157,12 +157,12 @@ fun VoiceAssistantScreen(
 
     val statusLabel = when (uiState.phase) {
         VoiceSessionPhase.IDLE -> when {
-            !uiState.hasMicPermission -> "ALLOW MIC FOR 'HELLO AARYO'"
+            !uiState.hasMicPermission -> "ALLOW MICROPHONE"
             uiState.isMicMuted -> "LIVE MIC MUTED"
-            else -> "'HELLO AARYO' STANDBY PAUSED"
+            else -> "VOICE LISTENING PAUSED"
         }
-        VoiceSessionPhase.STANDBY -> "MIC LIVE • SAY \"HELLO AARYO\""
-        VoiceSessionPhase.LISTENING -> "HELLO AARYO ACTIVE • SPEAK NOW"
+        VoiceSessionPhase.STANDBY -> "MIC LIVE • SPEAK ANYTIME"
+        VoiceSessionPhase.LISTENING -> "LISTENING • SPEAK NOW"
         VoiceSessionPhase.PROCESSING -> "EXECUTING VIA AARYO…"
         VoiceSessionPhase.SPEAKING -> "VOCALIZING REPLY…"
         VoiceSessionPhase.ERROR -> "ATTENTION REQUIRED"
@@ -204,7 +204,7 @@ fun VoiceAssistantScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
                 title = "Aaryo Voice Studio",
-                subtitle = "GEMINI-STYLE LIVE MIC • \"HELLO AARYO\""
+                subtitle = "LIVE VOICE ASSISTANT • SPEAK NATURALLY"
             )
 
             Box(
@@ -285,9 +285,9 @@ fun VoiceAssistantScreen(
                                         }
                                         else -> {
                                             val buttonText = if (!uiState.hasMicPermission) {
-                                                "Enable 'Hello Aaryo' Mic"
+                                                "Enable Voice Listening"
                                             } else {
-                                                "Resume 'Hello Aaryo' Mic"
+                                                "Resume Voice Listening"
                                             }
                                             JarvisActionButton(
                                                 text = buttonText,
@@ -310,7 +310,7 @@ fun VoiceAssistantScreen(
 
                                 if (permissionDenied) {
                                     Text(
-                                        text = "Microphone permission is required for hands-free 'Hello Aaryo' listening. Tap above to allow.",
+                                        text = "Microphone permission is required for hands-free voice listening. Tap above to allow.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center
@@ -644,9 +644,9 @@ fun VoiceAssistantScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Hands-Free \"Hello Aaryo\" Mic", style = MaterialTheme.typography.bodyMedium)
+                                        Text("Hands-Free Voice Listening", style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            text = "Responds automatically whenever you say \"Hello Aaryo\"",
+                                            text = "Responds to normal speech while this Voice screen is open—no wake phrase required.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -668,7 +668,7 @@ fun VoiceAssistantScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Privacy Note: Live \"Hello Aaryo\" listening runs strictly in the foreground while this Voice screen is open with a visible live mic indicator.",
+                                    text = "Privacy Note: Live voice listening runs only while this Voice screen is open with a visible microphone indicator.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
