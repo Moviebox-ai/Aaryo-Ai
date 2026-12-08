@@ -314,7 +314,9 @@ fun AppNavigation(appContainer: AppContainer) {
                         geminiRepository = appContainer.geminiRepository,
                         settingsRepository = appContainer.settingsRepository,
                         usageStatsRepository = appContainer.usageStatsRepository,
-                        connectivityMonitor = appContainer.connectivityMonitor
+                        connectivityMonitor = appContainer.connectivityMonitor,
+                        authSessionStore = appContainer.authSessionStore,
+                        deviceController = appContainer.deviceController
                     )
                 )
                 VoiceAssistantScreen(

@@ -9,6 +9,8 @@ import com.example.database.UsageStatsRepository
 import com.example.device.DeviceControlOutcome
 import com.example.device.DeviceController
 import com.example.device.ExpressionEvaluator
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 data class VoiceTaskExecutionResult(
@@ -31,17 +33,67 @@ class VoiceTaskExecutor(
     private val usageStatsRepository: UsageStatsRepository
 ) {
 
-    suspend fun tryExecuteDirectCommand(rawTranscript: String): VoiceTaskExecutionResult? {
+    suspend fun tryExecuteDirectCommand(
+        rawTranscript: String,
+        callSign: String = "Sir"
+    ): VoiceTaskExecutionResult? {
         val clean = rawTranscript.trim()
         if (clean.isEmpty()) return null
+        val cleanCallSign = callSign.trim().ifBlank { "Sir" }
         val lower = clean.lowercase(Locale.ROOT).replace("wi-fi", "wifi")
 
         if (AaryoPersonality.isHelloAaryoGreeting(clean)) {
             return VoiceTaskExecutionResult(
                 handledLocally = true,
-                actionTitle = "Voice Core Online",
+                actionTitle = "J.A.R.V.I.S. Core Online",
                 actionDetail = "Greeting acknowledged",
-                spokenReply = "Hello. Aaryo AI is online and ready for your command."
+                spokenReply = "At your service, $cleanCallSign. All systems are online. How may I assist you?"
+            )
+        }
+
+        // 0. J.A.R.V.I.S. Morning / System Briefing
+        if (containsAny(
+                lower,
+                "morning briefing", "daily briefing", "jarvis briefing", "aaryo briefing",
+                "system report", "jarvis report", "system check", "all systems",
+                "aaryo status", "good morning", "suprabhat", "briefing do", "status report"
+            )
+        ) {
+            return dailyBriefingResult(cleanCallSign)
+        }
+
+        // 0b. Instant Time & Date Readout
+        if (containsAny(
+                lower,
+                "what time is it", "what's the time", "whats the time", "what is the time",
+                "current time", "tell me the time", "time kya hua", "kitne baje",
+                "time batao", "samay kya", "abhi kitna baja"
+            ) || matchesAny(lower, "time")
+        ) {
+            return timeAndDateResult(cleanCallSign, dateFocused = false)
+        }
+        if (containsAny(
+                lower,
+                "what is today's date", "what is the date", "today's date", "todays date",
+                "aaj ki date", "aaj ki tareekh", "aaj kya date", "date batao",
+                "what day is today", "aaj kaun sa din", "aaj kya din"
+            ) || matchesAny(lower, "date", "today")
+        ) {
+            return timeAndDateResult(cleanCallSign, dateFocused = true)
+        }
+
+        // 0c. Identity / Intro
+        if (containsAny(
+                lower,
+                "who are you", "what is your name", "what's your name", "introduce yourself",
+                "tum kaun ho", "aap kaun ho", "tera naam kya", "are you jarvis"
+            )
+        ) {
+            return VoiceTaskExecutionResult(
+                handledLocally = true,
+                actionTitle = "Identity Protocol",
+                actionDetail = "Aaryo AI Core",
+                spokenReply = "I am Aaryo, your personal J.A.R.V.I.S.-style AI operating system, $cleanCallSign. I can manage device controls, notes, reminders, and answer your questions in English or Hindi."
             )
         }
 
@@ -49,7 +101,8 @@ class VoiceTaskExecutor(
         if (containsAny(
                 lower,
                 "turn on flashlight", "flashlight on", "torch on", "turn on torch",
-                "flash on", "torch jalao", "flashlight jalao", "flash jalao", "light jalao"
+                "flash on", "torch jalao", "flashlight jalao", "flash jalao", "light jalao",
+                "torch on karo", "torch chalu karo", "flashlight chalu karo", "light on karo"
             )
         ) {
             return flashlightResult(enabled = true)
@@ -57,7 +110,8 @@ class VoiceTaskExecutor(
         if (containsAny(
                 lower,
                 "turn off flashlight", "flashlight off", "torch off", "turn off torch",
-                "flash off", "torch band", "flashlight band", "flash band", "light band"
+                "flash off", "torch band", "flashlight band", "flash band", "light band",
+                "torch off karo", "flashlight band karo", "light off karo"
             )
         ) {
             return flashlightResult(enabled = false)
@@ -192,7 +246,8 @@ class VoiceTaskExecutor(
                 lower,
                 "battery", "charge", "charging", "storage", "space", "ram", "memory status",
                 "device status", "phone status", "telemetry", "system status", "network status",
-                "wifi status", "battery kitni", "storage kitna", "phone kitna charge"
+                "wifi status", "battery kitni", "battery batao", "storage batao", "ram batao",
+                "network batao", "storage kitna", "phone kitna charge"
             )
         ) {
             return telemetryResult()
@@ -356,7 +411,10 @@ class VoiceTaskExecutor(
      * Parses and executes a structured `[[ACTION:TYPE|PARAM1|PARAM2]]` tag if Gemini emitted one.
      * Strips the tag from the visible/spoken reply and returns the verified result.
      */
-    suspend fun processGeminiResponse(rawReply: String): VoiceTaskExecutionResult {
+    suspend fun processGeminiResponse(
+        rawReply: String,
+        callSign: String = "Sir"
+    ): VoiceTaskExecutionResult {
         val match = ACTION_TAG_REGEX.find(rawReply)
             ?: return VoiceTaskExecutionResult(
                 handledLocally = false,
@@ -420,6 +478,8 @@ class VoiceTaskExecutor(
             "OPEN_DIALER" -> openDialerResult()
             "WEB_SEARCH" -> webSearchResult(param1)
             "CHECK_TELEMETRY" -> telemetryResult()
+            "DAILY_BRIEFING" -> dailyBriefingResult(callSign.trim().ifBlank { "Sir" })
+            "CHECK_TIME" -> timeAndDateResult(callSign.trim().ifBlank { "Sir" }, dateFocused = false)
             "EVALUATE_MATH" -> evaluateMathResult(param1)
             else -> null
         } ?: return VoiceTaskExecutionResult(
@@ -429,8 +489,9 @@ class VoiceTaskExecutor(
 
         val finalReply = when {
             !execution.succeeded -> execution.spokenReply
-            type == "CHECK_TELEMETRY" || type == "EVALUATE_MATH" ||
-                type == "FLASHLIGHT" || type == "VOLUME" || type == "SETTINGS_PANEL" -> execution.spokenReply
+            type == "CHECK_TELEMETRY" || type == "DAILY_BRIEFING" || type == "CHECK_TIME" ||
+                type == "EVALUATE_MATH" || type == "FLASHLIGHT" || type == "VOLUME" ||
+                type == "SETTINGS_PANEL" -> execution.spokenReply
             cleanText.isNotBlank() -> "$cleanText (${execution.actionDetail ?: execution.actionTitle})"
             else -> execution.spokenReply
         }
@@ -753,6 +814,65 @@ class VoiceTaskExecutor(
             actionTitle = "Reminders (${pending.size})",
             actionDetail = "${pending.size} pending",
             spokenReply = "You have ${pending.size} pending reminders: $summary."
+        )
+    }
+
+    suspend fun dailyBriefingResult(callSign: String = "Sir"): VoiceTaskExecutionResult {
+        val cleanCallSign = callSign.trim().ifBlank { "Sir" }
+        val t = deviceController.readTelemetry()
+        usageStatsRepository.recordAgentAction()
+        val now = Date()
+        val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
+        val dateText = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
+        val batteryText = if (t.battery.levelPercent >= 0) {
+            "${t.battery.levelPercent}%${if (t.battery.isCharging) " and charging" else ""}"
+        } else {
+            "unavailable"
+        }
+        val pendingReminders = remindersStore.reminders.value.count { !it.isCompleted }
+        val notesCount = notesStore.notes.value.size
+        val reminderSentence = when (pendingReminders) {
+            0 -> "You have no pending reminders."
+            1 -> "You have 1 pending reminder."
+            else -> "You have $pendingReminders pending reminders."
+        }
+        val notesSentence = if (notesCount > 0) " $notesCount voice notes are stored locally." else ""
+        val reply = String.format(
+            Locale.US,
+            "All systems nominal, %s. It is %s on %s. Battery is at %s, network is %s, and free storage is %.1f gigabytes. %s%s How may I assist you?",
+            cleanCallSign,
+            timeText,
+            dateText,
+            batteryText,
+            t.networkLabel,
+            t.freeStorageGb,
+            reminderSentence,
+            notesSentence
+        )
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = "J.A.R.V.I.S. Briefing",
+            actionDetail = "$timeText • Battery $batteryText",
+            succeeded = true,
+            spokenReply = reply
+        )
+    }
+
+    private fun timeAndDateResult(callSign: String, dateFocused: Boolean): VoiceTaskExecutionResult {
+        val now = Date()
+        val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
+        val dateText = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(now)
+        val reply = if (dateFocused) {
+            "Today is $dateText, $callSign. The current time is $timeText."
+        } else {
+            "The current time is $timeText on $dateText, $callSign."
+        }
+        return VoiceTaskExecutionResult(
+            handledLocally = true,
+            actionTitle = if (dateFocused) "Date Readout" else "Time Readout",
+            actionDetail = if (dateFocused) dateText else timeText,
+            succeeded = true,
+            spokenReply = reply
         )
     }
 
@@ -1082,12 +1202,14 @@ When the user asks to perform one of these REAL on-device actions (in English, H
 - Create a calendar event: [[ACTION:OPEN_CALENDAR|Event Title]]
 - Open phone dialer: [[ACTION:OPEN_DIALER]]
 - Search Google in browser: [[ACTION:WEB_SEARCH|search query]]
+- Run full J.A.R.V.I.S. system/morning briefing: [[ACTION:DAILY_BRIEFING]]
+- Check current time & date: [[ACTION:CHECK_TIME]]
 - Check battery, RAM, storage, or network status: [[ACTION:CHECK_TELEMETRY]]
 - Evaluate a math expression: [[ACTION:EVALUATE_MATH|expression]]
 
 Rules:
 - Only emit a tag when the user clearly asks you to perform that action.
-- For general questions or conversation, answer concisely in natural spoken language with NO tag.
+- For general questions or conversation, answer concisely in 1 to 3 natural spoken sentences with NO markdown bullets or code fences, and NO tag.
 - Be honest about Android security boundaries: never claim you silently toggled Wi-Fi/mobile data, silently placed a call/SMS without user confirmation, or clicked inside third-party apps."""
     }
 }

@@ -21,12 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
@@ -256,7 +256,7 @@ fun HomeDashboardScreen(
                             )
 
                             Text(
-                                text = "Activate the voice core and say \"Hello Aaryo\" for hands-free control",
+                                text = "Tap AI Core to launch J.A.R.V.I.S. Voice OS — say \"Hello Aaryo\" or \"Hey Jarvis\"",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -536,7 +536,7 @@ fun HomeDashboardScreen(
                     Text("Call Sign: ${user?.callSign ?: "Sir"}")
                     Text("Role: ${user?.roleTitle ?: "Personal AI Operator"}")
                     if (!user?.email.isNullOrBlank()) {
-                        Text("Account: ${user?.email}")
+                        Text("Account: ${user.email}")
                     }
                     Text(
                         text = if (user?.isGuest == true) "Session Mode: Guest" else "Session Mode: Local Authenticated",
@@ -561,7 +561,7 @@ fun HomeDashboardScreen(
                         viewModel.logout(onLoggedOut)
                     }
                 ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Sign Out")
                 }

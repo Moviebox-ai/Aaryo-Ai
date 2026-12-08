@@ -6,6 +6,7 @@ import com.example.core.config.AppConfig
 import com.example.core.config.GeminiModelOption
 import com.example.core.constants.AppConstants
 import com.example.core.error.AppError
+import com.example.data.local.AuthSessionStore
 import com.example.data.local.ChatDataSource
 import com.example.data.remote.GeminiRemoteDataSource
 import com.example.database.UsageStatsRepository
@@ -29,6 +30,7 @@ class GeminiRepositoryImpl(
     private val settingsRepository: SettingsRepository,
     private val usageStatsRepository: UsageStatsRepository? = null,
     private val memoryRepository: MemoryRepository? = null,
+    private val authSessionStore: AuthSessionStore? = null,
     private val retryDelayMillis: Long = DEFAULT_RETRY_DELAY_MS
 ) : GeminiRepository {
 
@@ -69,10 +71,13 @@ class GeminiRepositoryImpl(
             memoryContext?.takeIf { it.isNotBlank() },
             additionalInstruction?.takeIf { it.isNotBlank() }
         ).joinToString("\n\n").takeIf { it.isNotBlank() }
+        val callSign = authSessionStore?.sessionState?.first()?.currentUser?.callSign
+            ?.takeIf { it.isNotBlank() } ?: "Sir"
         val systemPrompt = AaryoPersonality.buildSystemInstruction(
             personality = settings.personalityMode,
             language = settings.language,
-            toolOverridePrompt = combinedAddon
+            toolOverridePrompt = combinedAddon,
+            userCallSign = callSign
         )
 
         var result = remoteDataSource.generateContent(

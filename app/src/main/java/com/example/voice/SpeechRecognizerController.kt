@@ -48,7 +48,7 @@ class SpeechRecognizerController(
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say \"Hello Aaryo\" or your command…")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say \"Hello Aaryo\", \"Hey Jarvis\", or your command…")
         }
 
     fun startListening(

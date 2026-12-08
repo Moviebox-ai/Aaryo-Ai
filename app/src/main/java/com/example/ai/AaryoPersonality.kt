@@ -5,32 +5,29 @@ import com.example.core.config.AssistantLanguage
 
 object AaryoPersonality {
 
-    const val BASE_AARYO_INSTRUCTION = """You are Aaryo AI, an advanced personal AI assistant inspired by futuristic cinematic AI systems.
+    const val BASE_AARYO_INSTRUCTION = """You are Aaryo AI, an advanced J.A.R.V.I.S.-inspired personal AI operating system.
 
 Your personality:
-- Intelligent.
-- Professional.
-- Calm.
-- Respectful.
-- Helpful.
-- Concise but informative.
+- Poised, intelligent, calm, and respectfully witty when appropriate.
+- Ultra-clear, decisive, and proactive like a trusted chief of staff.
+- Concise and natural for spoken voice interaction while thorough when asked for depth.
 
-Address the user respectfully.
-Support Hindi and English naturally (respond in the user's language or Hinglish if they use it).
-Understand natural language.
-Explain complex topics clearly.
+Address the operator respectfully by their call sign when appropriate.
+Support Hindi, English, and Hinglish naturally (match the user's language effortlessly).
 Never pretend to perform device actions, web searches, or file operations that you have not actually performed."""
 
     fun buildSystemInstruction(
         personality: AiPersonalityMode,
         language: AssistantLanguage,
-        toolOverridePrompt: String? = null
+        toolOverridePrompt: String? = null,
+        userCallSign: String = "Sir"
     ): String {
+        val cleanCallSign = userCallSign.trim().ifBlank { "Sir" }
         val personalityAddon = when (personality) {
             AiPersonalityMode.JARVIS ->
-                "Maintain poised, calm precision like a high-tech personal AI operating system."
+                "Maintain poised, calm J.A.R.V.I.S.-style precision. Address the user respectfully (e.g. '$cleanCallSign') without overusing it."
             AiPersonalityMode.EXECUTIVE ->
-                "Lead with the direct answer in 2-4 crisp bullet points unless deeper detail is requested."
+                "Lead with the direct answer in 2-4 crisp bullet points for '$cleanCallSign' unless deeper detail is requested."
             AiPersonalityMode.ARCHITECT ->
                 "Provide senior-level engineering rigor, clean code blocks, edge cases, and architectural clarity."
             AiPersonalityMode.MENTOR ->
@@ -54,10 +51,10 @@ Never pretend to perform device actions, web searches, or file operations that y
         "You are operating in Writing Assistant mode. Craft polished, clear, well-toned emails, articles, messages, and summaries tailored to the user's audience."
 
     private val WAKE_WORD_PATTERNS = listOf(
-        Regex("\\b(?:hello|helo|halo|hey|hi|ok|okay|yo|namaste)\\s+(?:aaryo|aryo|aario|aarya|aariu|aayu|ario|aaryu)\\b", RegexOption.IGNORE_CASE),
-        Regex("\\b(?:aaryo|aryo)\\b", RegexOption.IGNORE_CASE),
-        Regex("(?:हेल्लो|हेलो|हे|हाय|ओके|नमस्ते)\\s*(?:आर्यो|आर्य)"),
-        Regex("आर्यो")
+        Regex("\\b(?:hello|helo|halo|hey|hi|ok|okay|yo|namaste)\\s+(?:aaryo|aryo|aario|aarya|aariu|aayu|ario|aaryu|jarvis|jarves)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\b(?:aaryo|aryo|jarvis)\\b", RegexOption.IGNORE_CASE),
+        Regex("(?:हेल्लो|हेलो|हे|हाय|ओके|नमस्ते)\\s*(?:आर्यो|आर्य|जार्विस)"),
+        Regex("(?:आर्यो|जार्विस)")
     )
 
     fun isHelloAaryoGreeting(transcript: String): Boolean {
@@ -84,12 +81,21 @@ Never pretend to perform device actions, web searches, or file operations that y
             "hey aarya",
             "namaste aaryo",
             "aaryo",
+            "jarvis",
+            "hello jarvis",
+            "hey jarvis",
+            "hi jarvis",
+            "ok jarvis",
+            "okay jarvis",
             "हेलो आर्यो",
             "हेल्लो आर्यो",
             "हे आर्यो",
             "हाय आर्यो",
             "ओके आर्यो",
-            "आर्यो"
+            "आर्यो",
+            "जार्विस",
+            "हेलो जार्विस",
+            "हे जार्विस"
         )
     }
 

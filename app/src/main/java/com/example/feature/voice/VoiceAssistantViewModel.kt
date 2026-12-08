@@ -6,16 +6,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AaryoPersonality
+import com.example.core.config.AiPersonalityMode
 import com.example.core.config.AssistantLanguage
 import com.example.core.config.UserSettings
 import com.example.core.error.AppError
 import com.example.core.error.ErrorHandler
 import com.example.core.network.NetworkConnectivityMonitor
+import com.example.data.local.AuthSessionStore
 import com.example.data.local.LocalNote
 import com.example.data.local.LocalNotesStore
 import com.example.data.local.LocalReminder
 import com.example.data.local.LocalRemindersStore
 import com.example.database.UsageStatsRepository
+import com.example.device.DeviceController
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.GeminiResult
 import com.example.domain.model.MessageRole
@@ -33,6 +36,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 enum class VoiceSessionPhase {
@@ -62,11 +68,15 @@ data class VoiceAssistantUiState(
     val awaitingFollowUpCommand: Boolean = false,
     val isOnline: Boolean = true,
     val settings: UserSettings = UserSettings(),
+    val userCallSign: String = "Sir",
+    val batteryLabel: String = "--%",
+    val networkLabel: String = "Online",
+    val liveClockLabel: String = "",
     val audioLevel: Float = 0f,
     val partialTranscript: String = "",
     val commandInput: String = "",
     val lastTranscript: String = "",
-    val lastReply: String = "Live 'Hello Aaryo' mode is ready. Just say \"Hello Aaryo\" followed by any command or question—no tap needed.",
+    val lastReply: String = "J.A.R.V.I.S. Voice Core online. Say \"Hello Aaryo\", \"Hey Jarvis\", or speak any command directly.",
     val lastActionBadge: String? = null,
     val lastActionSucceeded: Boolean = true,
     val errorText: String? = null,
@@ -86,7 +96,9 @@ class VoiceAssistantViewModel(
     private val geminiRepository: GeminiRepository,
     private val settingsRepository: SettingsRepository,
     private val usageStatsRepository: UsageStatsRepository,
-    private val connectivityMonitor: NetworkConnectivityMonitor
+    private val connectivityMonitor: NetworkConnectivityMonitor,
+    private val authSessionStore: AuthSessionStore? = null,
+    private val deviceController: DeviceController? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -155,6 +167,33 @@ class VoiceAssistantViewModel(
                 }
             }
         }
+        authSessionStore?.let { store ->
+            viewModelScope.launch {
+                store.sessionState.collect { session ->
+                    val sign = session.currentUser?.callSign?.takeIf { it.isNotBlank() } ?: "Sir"
+                    _uiState.update { it.copy(userCallSign = sign) }
+                }
+            }
+        }
+        refreshHudTelemetry()
+    }
+
+    fun refreshHudTelemetry() {
+        val clock = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+        val telemetry = deviceController?.readTelemetry()
+        val battery = if (telemetry != null && telemetry.battery.levelPercent >= 0) {
+            "${telemetry.battery.levelPercent}%${if (telemetry.battery.isCharging) " ⚡" else ""}"
+        } else {
+            "--%"
+        }
+        val net = telemetry?.networkLabel ?: if (_uiState.value.isOnline) "Connected" else "Offline"
+        _uiState.update {
+            it.copy(
+                liveClockLabel = clock,
+                batteryLabel = battery,
+                networkLabel = net
+            )
+        }
     }
 
     /**
@@ -178,6 +217,7 @@ class VoiceAssistantViewModel(
             return
         }
 
+        refreshHudTelemetry()
         if (hasMicPermission &&
             !_uiState.value.isMicMuted &&
             _uiState.value.settings.handsFreeWakeWordEnabled &&
@@ -392,14 +432,14 @@ class VoiceAssistantViewModel(
             (stripped.isBlank() || AaryoPersonality.isHelloAaryoGreeting(clean))
         ) {
             soundEffectsPlayer.playActivateChime(_uiState.value.settings.soundEffectsEnabled)
-            val greetingReply = "Yes, I'm listening."
+            val greetingReply = "At your service, ${_uiState.value.userCallSign}. I'm listening."
             _uiState.update {
                 it.copy(
                     phase = VoiceSessionPhase.IDLE,
                     awaitingFollowUpCommand = true,
                     lastTranscript = clean,
                     lastReply = greetingReply,
-                    lastActionBadge = "Wake Word Active",
+                    lastActionBadge = "J.A.R.V.I.S. Active",
                     lastActionSucceeded = true
                 )
             }
@@ -441,14 +481,14 @@ class VoiceAssistantViewModel(
             val trailingCommand = AaryoPersonality.stripWakeWord(clean)
             if (trailingCommand.isBlank() || AaryoPersonality.isHelloAaryoGreeting(clean)) {
                 soundEffectsPlayer.playActivateChime(current.settings.soundEffectsEnabled)
-                val greetingReply = "Yes, I'm listening."
+                val greetingReply = "At your service, ${current.userCallSign}. I'm listening."
                 _uiState.update {
                     it.copy(
                         awaitingFollowUpCommand = true,
                         wakeWordDetected = true,
                         lastTranscript = clean,
                         lastReply = greetingReply,
-                        lastActionBadge = "Wake Word Active",
+                        lastActionBadge = "J.A.R.V.I.S. Active",
                         lastActionSucceeded = true,
                         partialTranscript = "",
                         errorText = null
@@ -667,6 +707,25 @@ class VoiceAssistantViewModel(
         executeVoiceCommand(command)
     }
 
+    fun runDailyBriefing() {
+        executeVoiceCommand("Daily briefing")
+    }
+
+    fun replayReply(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val settings = _uiState.value.settings
+        ttsController.speak(
+            rawText = clean,
+            language = settings.language,
+            speechSpeed = settings.speechSpeed
+        )
+    }
+
+    fun clearHistory() {
+        _uiState.update { it.copy(history = emptyList()) }
+    }
+
     fun executeVoiceCommand(rawCommand: String) {
         val clean = rawCommand.trim()
         if (clean.isEmpty()) {
@@ -674,6 +733,7 @@ class VoiceAssistantViewModel(
             return
         }
 
+        refreshHudTelemetry()
         restartLoopJob?.cancel()
         speechController.stopListening()
         _uiState.update {
@@ -691,7 +751,8 @@ class VoiceAssistantViewModel(
         activeQueryJob = viewModelScope.launch {
             try {
                 val settings = _uiState.value.settings
-                val localExecution = voiceTaskExecutor.tryExecuteDirectCommand(clean)
+                val callSign = _uiState.value.userCallSign
+                val localExecution = voiceTaskExecutor.tryExecuteDirectCommand(clean, callSign)
                 if (localExecution != null) {
                     soundEffectsPlayer.playCompleteChime(settings.soundEffectsEnabled)
                     recordInteraction(clean, localExecution.spokenReply, localExecution.actionTitle, localExecution.succeeded)
@@ -711,7 +772,7 @@ class VoiceAssistantViewModel(
 
                 when (result) {
                     is GeminiResult.Success -> {
-                        val outcome = voiceTaskExecutor.processGeminiResponse(result.data.text)
+                        val outcome = voiceTaskExecutor.processGeminiResponse(result.data.text, callSign)
                         geminiRepository.appendMessage(
                             ChatMessage(role = MessageRole.MODEL, content = outcome.spokenReply, modelId = result.data.modelId)
                         )
@@ -720,11 +781,12 @@ class VoiceAssistantViewModel(
                         speakIfEnabled(outcome.spokenReply, keepFollowUpOpen = false)
                     }
                     is GeminiResult.Failure -> {
+                        soundEffectsPlayer.playErrorChime(settings.soundEffectsEnabled)
                         val friendly = when (result.error) {
                             is AppError.MissingApiKey ->
-                                "Local phone controls work offline anytime. Add your Gemini API key in Settings for AI replies."
+                                "Local phone controls work offline anytime, $callSign. Add your Gemini API key in Settings for AI replies."
                             is AppError.NoInternet ->
-                                "No internet connection detected. Offline phone controls still work—reconnect for Gemini AI replies."
+                                "No internet connection detected, $callSign. Offline phone controls still work—reconnect for Gemini AI replies."
                             else -> ErrorHandler.safeDetail(result.error.technicalDetail)
                                 ?: "Unable to reach Gemini right now. Please try again."
                         }
@@ -737,6 +799,7 @@ class VoiceAssistantViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (exception: Exception) {
+                soundEffectsPlayer.playErrorChime(_uiState.value.settings.soundEffectsEnabled)
                 val detail = exception.message?.take(120) ?: "unexpected error"
                 val friendly = "Aaryo could not complete that request. Please try again. ($detail)"
                 _uiState.update {
@@ -786,6 +849,18 @@ class VoiceAssistantViewModel(
                 _uiState.update { it.copy(isMicMuted = false) }
                 startStandbyListening(clearFollowUp = true)
             }
+        }
+    }
+
+    fun setSoundEffects(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setSoundEffectsEnabled(enabled)
+        }
+    }
+
+    fun setPersonalityMode(mode: AiPersonalityMode) {
+        viewModelScope.launch {
+            settingsRepository.setPersonalityMode(mode)
         }
     }
 
@@ -850,7 +925,9 @@ class VoiceAssistantViewModel(
             geminiRepository: GeminiRepository,
             settingsRepository: SettingsRepository,
             usageStatsRepository: UsageStatsRepository,
-            connectivityMonitor: NetworkConnectivityMonitor
+            connectivityMonitor: NetworkConnectivityMonitor,
+            authSessionStore: AuthSessionStore? = null,
+            deviceController: DeviceController? = null
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -864,7 +941,9 @@ class VoiceAssistantViewModel(
                     geminiRepository = geminiRepository,
                     settingsRepository = settingsRepository,
                     usageStatsRepository = usageStatsRepository,
-                    connectivityMonitor = connectivityMonitor
+                    connectivityMonitor = connectivityMonitor,
+                    authSessionStore = authSessionStore,
+                    deviceController = deviceController
                 ) as T
             }
         }

@@ -21,13 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -165,7 +165,7 @@ fun LoginScreen(
 
                         JarvisActionButton(
                             text = if (uiState.isBusy) "Authenticating…" else "Sign In",
-                            icon = Icons.Rounded.Login,
+                            icon = Icons.AutoMirrored.Rounded.Login,
                             enabled = !uiState.isBusy,
                             onClick = { viewModel.login(email, password, onLoginSuccess) },
                             modifier = Modifier

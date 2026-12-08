@@ -90,7 +90,7 @@ class TextToSpeechController(
             engine.setLanguage(Locale.US)
         }
         engine.setSpeechRate(speechSpeed.coerceIn(0.6f, 1.8f))
-        engine.setPitch(0.96f)
+        engine.setPitch(0.93f)
 
         val utteranceId = UUID.randomUUID().toString()
         _isSpeaking.value = true
@@ -112,10 +112,11 @@ class TextToSpeechController(
 
     companion object {
         /**
-         * Strips markdown syntax and code fences so TTS sounds natural and clear.
+         * Strips markdown syntax, action tags, and code fences so TTS sounds natural and clear.
          */
         fun sanitizeForSpeech(raw: String): String {
             return raw
+                .replace(Regex("\\[\\[ACTION:[^\\]]*]]"), " ")
                 .replace(Regex("```[\\s\\S]*?```"), " Code block omitted. ")
                 .replace(Regex("`([^`]+)`"), "$1")
                 .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")

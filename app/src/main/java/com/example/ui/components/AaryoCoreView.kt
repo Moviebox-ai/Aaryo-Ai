@@ -214,7 +214,7 @@ fun AaryoCoreView(
                 center = center
             )
 
-            // 2. Expanding sonar energy wave (active in LISTENING / PROCESSING / SPEAKING)
+            // 2. Expanding dual sonar energy waves (active in LISTENING / PROCESSING / SPEAKING)
             if (state == AiCoreState.LISTENING || state == AiCoreState.PROCESSING || state == AiCoreState.SPEAKING) {
                 val waveR = maxR * (0.44f + waveProgress * 0.54f)
                 val waveAlpha = (1f - waveProgress).coerceIn(0f, 1f) * 0.55f
@@ -224,11 +224,37 @@ fun AaryoCoreView(
                     center = center,
                     style = Stroke(width = 2.dp.toPx())
                 )
+                val secondProgress = (waveProgress + 0.5f) % 1f
+                val waveR2 = maxR * (0.44f + secondProgress * 0.54f)
+                val waveAlpha2 = (1f - secondProgress).coerceIn(0f, 1f) * 0.35f
+                drawCircle(
+                    color = secondaryColor.copy(alpha = waveAlpha2),
+                    radius = waveR2,
+                    center = center,
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+            }
+
+            // 2b. J.A.R.V.I.S. outer corner targeting reticles
+            val bracketR = maxR * 0.96f
+            val bracketTopLeft = Offset(center.x - bracketR, center.y - bracketR)
+            val bracketSize = Size(bracketR * 2f, bracketR * 2f)
+            val bracketStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+            for (cornerAngle in listOf(-55f, 35f, 125f, 215f)) {
+                drawArc(
+                    color = secondaryColor.copy(alpha = 0.45f),
+                    startAngle = cornerAngle,
+                    sweepAngle = 20f,
+                    useCenter = false,
+                    topLeft = bracketTopLeft,
+                    size = bracketSize,
+                    style = bracketStroke
+                )
             }
 
             // 3. Outer HUD calibration ticks (36 precision ticks)
-            val tickOuterR = maxR * 0.92f
-            val tickInnerR = maxR * 0.86f
+            val tickOuterR = maxR * 0.90f
+            val tickInnerR = maxR * 0.84f
             for (i in 0 until 36) {
                 val angleRad = (i * 10.0) * PI / 180.0
                 val isMajor = i % 3 == 0

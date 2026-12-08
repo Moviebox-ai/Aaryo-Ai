@@ -162,7 +162,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
             apiKeyRepository = apiKeyRepository,
             settingsRepository = settingsRepository,
             usageStatsRepository = usageStatsRepository,
-            memoryRepository = memoryRepository
+            memoryRepository = memoryRepository,
+            authSessionStore = authSessionStore
         )
     }
 
