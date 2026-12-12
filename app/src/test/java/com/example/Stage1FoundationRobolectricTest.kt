@@ -456,7 +456,7 @@ class Stage1FoundationRobolectricTest {
         // 2. Standalone "Hello Aaryo" wakes up the assistant for a follow-up command
         vm.handleRecognizedTranscript("Hello Aaryo")
         assertTrue(vm.uiState.value.awaitingFollowUpCommand)
-        assertEquals("J.A.R.V.I.S. Active", vm.uiState.value.lastActionBadge)
+        assertEquals("Aaru Active", vm.uiState.value.lastActionBadge)
 
         // 3. Follow-up utterance executes directly without needing to repeat "Hello Aaryo"
         vm.handleRecognizedTranscript("Calculate 9 * 9")
