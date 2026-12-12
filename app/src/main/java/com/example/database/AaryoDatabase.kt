@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import com.example.core.constants.AppConstants
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
@@ -56,6 +57,36 @@ interface DailyUsageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: DailyUsageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(entity: DailyUsageEntity)
+
+    @Query("UPDATE daily_usage SET messagesSent = messagesSent + 1, lastUpdatedMillis = :timestampMillis WHERE dateKey = :dateKey")
+    suspend fun incrementMessageCount(dateKey: String, timestampMillis: Long)
+
+    @Query("UPDATE daily_usage SET voiceCommands = voiceCommands + 1, lastUpdatedMillis = :timestampMillis WHERE dateKey = :dateKey")
+    suspend fun incrementVoiceCommandCount(dateKey: String, timestampMillis: Long)
+
+    @Query("UPDATE daily_usage SET agentActions = agentActions + 1, lastUpdatedMillis = :timestampMillis WHERE dateKey = :dateKey")
+    suspend fun incrementAgentActionCount(dateKey: String, timestampMillis: Long)
+
+    @Transaction
+    suspend fun recordMessage(dateKey: String, timestampMillis: Long) {
+        insertIfMissing(DailyUsageEntity(dateKey = dateKey))
+        incrementMessageCount(dateKey, timestampMillis)
+    }
+
+    @Transaction
+    suspend fun recordVoiceCommand(dateKey: String, timestampMillis: Long) {
+        insertIfMissing(DailyUsageEntity(dateKey = dateKey))
+        incrementVoiceCommandCount(dateKey, timestampMillis)
+    }
+
+    @Transaction
+    suspend fun recordAgentAction(dateKey: String, timestampMillis: Long) {
+        insertIfMissing(DailyUsageEntity(dateKey = dateKey))
+        incrementAgentActionCount(dateKey, timestampMillis)
+    }
 
     @Query("DELETE FROM daily_usage")
     suspend fun clearAll()
@@ -115,13 +146,12 @@ abstract class AaryoDatabase : RoomDatabase() {
         fun todayKey(): String =
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-        fun build(context: Context): AaryoDatabase {
-            return Room.databaseBuilder(
+        fun build(context: Context): AaryoDatabase =
+            Room.databaseBuilder(
                 context.applicationContext,
                 AaryoDatabase::class.java,
                 AppConstants.ROOM_DATABASE_NAME
-            ).fallbackToDestructiveMigration(dropAllTables = true).build()
-        }
+            ).build()
     }
 }
 
@@ -139,36 +169,15 @@ class UsageStatsRepository(
         notificationDao.observeUnreadCount()
 
     suspend fun recordMessageSent() {
-        val key = AaryoDatabase.todayKey()
-        val existing = usageDao.getDay(key) ?: DailyUsageEntity(dateKey = key)
-        usageDao.upsert(
-            existing.copy(
-                messagesSent = existing.messagesSent + 1,
-                lastUpdatedMillis = System.currentTimeMillis()
-            )
-        )
+        usageDao.recordMessage(AaryoDatabase.todayKey(), System.currentTimeMillis())
     }
 
     suspend fun recordVoiceCommand() {
-        val key = AaryoDatabase.todayKey()
-        val existing = usageDao.getDay(key) ?: DailyUsageEntity(dateKey = key)
-        usageDao.upsert(
-            existing.copy(
-                voiceCommands = existing.voiceCommands + 1,
-                lastUpdatedMillis = System.currentTimeMillis()
-            )
-        )
+        usageDao.recordVoiceCommand(AaryoDatabase.todayKey(), System.currentTimeMillis())
     }
 
     suspend fun recordAgentAction() {
-        val key = AaryoDatabase.todayKey()
-        val existing = usageDao.getDay(key) ?: DailyUsageEntity(dateKey = key)
-        usageDao.upsert(
-            existing.copy(
-                agentActions = existing.agentActions + 1,
-                lastUpdatedMillis = System.currentTimeMillis()
-            )
-        )
+        usageDao.recordAgentAction(AaryoDatabase.todayKey(), System.currentTimeMillis())
     }
 
     suspend fun addNotification(title: String, body: String, category: String = "SYSTEM") {
