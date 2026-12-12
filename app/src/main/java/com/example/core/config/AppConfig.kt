@@ -53,7 +53,7 @@ enum class AiPersonalityMode(
 ) {
     JARVIS(
         storageKey = "jarvis",
-        displayName = "Aaryo Protocol (J.A.R.V.I.S.)",
+        displayName = "Aaru Protocol (J.A.R.V.I.S.-inspired)",
         subtitle = "Calm, intelligent, respectful futuristic personal AI"
     ),
     EXECUTIVE(
