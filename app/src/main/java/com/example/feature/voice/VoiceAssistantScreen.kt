@@ -181,6 +181,15 @@ fun VoiceAssistantScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        // Compose can enter composition after the Activity has already resumed.
+        // Lifecycle observers do not replay the current ON_RESUME event, so sync
+        // the voice session immediately when the screen is already visible.
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            viewModel.onScreenVisibilityChanged(
+                visible = true,
+                hasMicPermission = checkMicPermission()
+            )
+        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
@@ -230,7 +239,9 @@ fun VoiceAssistantScreen(
     val handleLiveMicAction = {
         if (checkMicPermission()) {
             permissionDenied = false
-            viewModel.onMicPermissionResult(true)
+            // Permission state is synchronized by the lifecycle callback (or the
+            // permission-result callback). Calling onMicPermissionResult(true) here
+            // also starts listening, after which toggleLiveMic() immediately stops it.
             viewModel.toggleLiveMic()
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
