@@ -390,6 +390,10 @@ class Stage1FoundationRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("voice_assistant_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("voice_core_button").assertIsDisplayed()
+
+        // The microphone control is below the initial viewport in the lazy list.
+        composeTestRule.onNodeWithTag("voice_screen_list").performScrollToIndex(1)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("voice_mic_toggle_button").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("voice_screen_list").performScrollToIndex(2)
@@ -452,7 +456,7 @@ class Stage1FoundationRobolectricTest {
         // 2. Standalone "Hello Aaryo" wakes up the assistant for a follow-up command
         vm.handleRecognizedTranscript("Hello Aaryo")
         assertTrue(vm.uiState.value.awaitingFollowUpCommand)
-        assertEquals("Wake Word Active", vm.uiState.value.lastActionBadge)
+        assertEquals("J.A.R.V.I.S. Active", vm.uiState.value.lastActionBadge)
 
         // 3. Follow-up utterance executes directly without needing to repeat "Hello Aaryo"
         vm.handleRecognizedTranscript("Calculate 9 * 9")
