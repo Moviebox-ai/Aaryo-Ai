@@ -106,7 +106,7 @@ class LocalChatHistoryStore(
 
     private fun loadFromDisk() {
         val loaded = runCatching {
-            runCatching { atomicStorageFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it) } }.getOrNull()
+            runCatching { atomicStorageFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it.readText()) } }.getOrNull()
         }.getOrNull()
 
         if (loaded != null && loaded.sessions.isNotEmpty()) {
@@ -410,7 +410,7 @@ class LocalNotesStore(
 
     init {
         val loaded = runCatching {
-            runCatching { atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it)?.notes } }.getOrNull()
+            runCatching { atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it.readText())?.notes } }.getOrNull()
         }.getOrNull()
         _notes.value = loaded.orEmpty().sortedByDescending { it.updatedAtMillis }
     }
@@ -495,7 +495,7 @@ class LocalRemindersStore(
 
     init {
         val loaded = runCatching {
-            runCatching { atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it)?.reminders } }.getOrNull()
+            runCatching { atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it.readText())?.reminders } }.getOrNull()
         }.getOrNull()
         _reminders.value = loaded.orEmpty().sortedByDescending { it.createdAtMillis }
     }
