@@ -228,11 +228,11 @@ fun VoiceAssistantScreen(
     }
 
     val centerCoreLabel = when (uiState.phase) {
-        VoiceSessionPhase.STANDBY -> "J.A.R.V.I.S."
+        VoiceSessionPhase.STANDBY -> "AARU"
         VoiceSessionPhase.LISTENING -> "LISTENING"
         VoiceSessionPhase.PROCESSING -> "THINKING"
         VoiceSessionPhase.SPEAKING -> "SPEAKING"
-        VoiceSessionPhase.IDLE -> if (uiState.isMicMuted) "MIC OFF" else "AARYO"
+        VoiceSessionPhase.IDLE -> if (uiState.isMicMuted) "MIC OFF" else "AARU"
         VoiceSessionPhase.ERROR -> "RETRY"
     }
 
@@ -250,7 +250,7 @@ fun VoiceAssistantScreen(
 
     val copyReplyToClipboard: (String) -> Unit = { text ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Aaryo reply", text))
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Aaru reply", text))
         coroutineScope.launch {
             snackbarHostState.showSnackbar("Copied response to clipboard")
         }
@@ -280,12 +280,12 @@ fun VoiceAssistantScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val topSubtitle = buildString {
-                    append("J.A.R.V.I.S. VOICE OS")
+                    append("AARU VOICE OS")
                     if (uiState.liveClockLabel.isNotBlank()) append(" • ${uiState.liveClockLabel}")
                     if (uiState.batteryLabel != "--%") append(" • ${uiState.batteryLabel}")
                 }
                 JarvisTopBar(
-                    title = "Aaryo Voice Core",
+                    title = "Aaru Voice Core",
                     subtitle = topSubtitle,
                     actions = {
                         IconButton(
@@ -296,7 +296,7 @@ fun VoiceAssistantScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Run J.A.R.V.I.S. briefing",
+                                contentDescription = "Run Aaru briefing",
                                 tint = extended.hudAmber
                             )
                         }
@@ -339,7 +339,7 @@ fun VoiceAssistantScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Hero J.A.R.V.I.S. Arc-Reactor Stage
+                        // Hero Aaru Arc-Reactor Stage
                         item {
                             JarvisGlassCard(accentBorder = true) {
                                 Column(
@@ -382,7 +382,7 @@ fun VoiceAssistantScreen(
                                         },
                                         size = 224.dp,
                                         centerLabel = centerCoreLabel,
-                                        contentDesc = "Tap J.A.R.V.I.S. AI Core to toggle live voice listening or interrupt speaking",
+                                        contentDesc = "Tap Aaru AI Core to toggle live voice listening or interrupt speaking",
                                         onClick = handleLiveMicAction,
                                         modifier = Modifier.testTag("voice_core_button")
                                     )
@@ -564,7 +564,7 @@ fun VoiceAssistantScreen(
                                                 }
                                             }
                                         } ?: Text(
-                                            text = "AARYO RESPONSE",
+                                            text = "AARU RESPONSE",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 letterSpacing = 1.sp
@@ -813,7 +813,7 @@ fun VoiceAssistantScreen(
                     }
                 }
 
-                // Persistent Bottom J.A.R.V.I.S. Command Dock
+                // Persistent Bottom Aaru Command Dock
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, extended.hudGlassBorder),
@@ -854,7 +854,7 @@ fun VoiceAssistantScreen(
                             onValueChange = viewModel::onCommandInputChanged,
                             placeholder = {
                                 Text(
-                                    text = "Command or ask Aaryo (EN / HI)…",
+                                    text = "Command or ask Aaru (EN / HI)…",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -905,7 +905,7 @@ fun VoiceAssistantScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "J.A.R.V.I.S. Voice Calibration",
+                    text = "Aaru Voice Calibration",
                     style = MaterialTheme.typography.headlineSmall
                 )
 

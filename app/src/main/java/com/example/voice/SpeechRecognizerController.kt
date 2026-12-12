@@ -48,7 +48,7 @@ class SpeechRecognizerController(
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.localeTag)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say \"Hello Aaryo\", \"Hey Jarvis\", or your command…")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say \"Hey Aaru\", or your command…")
         }
 
     fun startListening(
@@ -238,10 +238,10 @@ class SpeechRecognizerController(
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
             SpeechRecognizer.ERROR_NETWORK,
             SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network error during speech recognition."
-            SpeechRecognizer.ERROR_NO_MATCH -> "Listening for 'Hello Aaryo'..."
+            SpeechRecognizer.ERROR_NO_MATCH -> "Listening for 'Hey Aaru'..."
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer is resetting..."
             SpeechRecognizer.ERROR_SERVER -> "Speech recognition server unavailable."
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Standing by for 'Hello Aaryo'..."
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Standing by for 'Hey Aaru'..."
             ERROR_TOO_MANY_REQUESTS -> "Speech service cooling down briefly..."
             ERROR_SERVER_DISCONNECTED -> "Speech service disconnected. Tap Resume Mic or use Voice Popup."
             ERROR_LANGUAGE_NOT_SUPPORTED,

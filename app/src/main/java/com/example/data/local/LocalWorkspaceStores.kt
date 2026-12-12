@@ -1,6 +1,9 @@
 package com.example.data.local
 
 import android.content.Context
+import android.util.AtomicFile
+import android.util.Log
+import java.io.IOException
 import com.example.core.constants.AppConstants
 import com.example.core.future.MessageAttachment
 import com.example.domain.model.ChatMessage
@@ -79,6 +82,7 @@ class LocalChatHistoryStore(
 ) : ChatHistoryDataSource {
 
     private val storageFile = File(context.applicationContext.filesDir, AppConstants.CHAT_HISTORY_FILE)
+    private val atomicStorageFile = AtomicFile(storageFile)
     private val adapter = moshi.adapter(ChatArchiveEnvelope::class.java)
 
     private val _sessions = MutableStateFlow<List<ChatSessionRecord>>(emptyList())
@@ -102,7 +106,7 @@ class LocalChatHistoryStore(
 
     private fun loadFromDisk() {
         val loaded = runCatching {
-            if (storageFile.exists()) adapter.fromJson(storageFile.readText()) else null
+            runCatching { atomicStorageFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it.readText()) } }.getOrNull()
         }.getOrNull()
 
         if (loaded != null && loaded.sessions.isNotEmpty()) {
@@ -125,12 +129,23 @@ class LocalChatHistoryStore(
     }
 
     private fun persistToDisk() {
-        runCatching {
-            val envelope = ChatArchiveEnvelope(
-                activeSessionId = _activeSessionId.value,
-                sessions = _sessions.value
-            )
-            storageFile.writeText(adapter.toJson(envelope))
+        val envelope = ChatArchiveEnvelope(
+            activeSessionId = _activeSessionId.value,
+            sessions = _sessions.value
+        )
+        val output = try {
+            atomicStorageFile.startWrite()
+        } catch (error: IOException) {
+            Log.e(TAG, "Unable to start atomic chat-history write; previous data was preserved.", error)
+            return
+        }
+        try {
+            output.write(adapter.toJson(envelope).toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+            atomicStorageFile.finishWrite(output)
+        } catch (error: Exception) {
+            atomicStorageFile.failWrite(output)
+            Log.e(TAG, "Atomic chat-history write failed; previous data was restored.", error)
         }
     }
 
@@ -167,10 +182,12 @@ class LocalChatHistoryStore(
         persistToDisk()
     }
 
+    @Synchronized
     override fun appendMessage(message: ChatMessage) {
         syncActiveSession(_messages.value + message)
     }
 
+    @Synchronized
     override fun updateMessageStatus(messageId: String, status: MessageStatus) {
         val updated = _messages.value.map { msg ->
             if (msg.id == messageId) msg.copy(status = status) else msg
@@ -178,14 +195,17 @@ class LocalChatHistoryStore(
         syncActiveSession(updated)
     }
 
+    @Synchronized
     override fun removeMessage(messageId: String) {
         syncActiveSession(_messages.value.filterNot { it.id == messageId })
     }
 
+    @Synchronized
     override fun clearMessages() {
         syncActiveSession(emptyList())
     }
 
+    @Synchronized
     override fun startNewSession(): String {
         val newId = UUID.randomUUID().toString()
         _activeSessionId.value = newId
@@ -194,6 +214,7 @@ class LocalChatHistoryStore(
         return newId
     }
 
+    @Synchronized
     override fun selectSession(sessionId: String) {
         val target = _sessions.value.firstOrNull { it.id == sessionId } ?: return
         _activeSessionId.value = target.id
@@ -201,6 +222,7 @@ class LocalChatHistoryStore(
         persistToDisk()
     }
 
+    @Synchronized
     override fun deleteSession(sessionId: String) {
         _sessions.update { list -> list.filterNot { it.id == sessionId } }
         if (_activeSessionId.value == sessionId) {
@@ -216,6 +238,7 @@ class LocalChatHistoryStore(
         persistToDisk()
     }
 
+    @Synchronized
     override fun togglePinSession(sessionId: String) {
         _sessions.update { list ->
             sortSessions(
@@ -227,6 +250,7 @@ class LocalChatHistoryStore(
         persistToDisk()
     }
 
+    @Synchronized
     override fun toggleArchiveSession(sessionId: String) {
         var nowArchived = false
         _sessions.update { list ->
@@ -251,6 +275,7 @@ class LocalChatHistoryStore(
         persistToDisk()
     }
 
+    @Synchronized
     override fun renameSession(sessionId: String, newTitle: String) {
         val cleanTitle = newTitle.trim().take(60)
         if (cleanTitle.isEmpty()) return
@@ -266,6 +291,7 @@ class LocalChatHistoryStore(
         persistToDisk()
     }
 
+    @Synchronized
     override fun prepareRegenerateForAiMessage(aiMessageId: String): ChatMessage? {
         val current = _messages.value
         val aiIndex = current.indexOfFirst { it.id == aiMessageId }
@@ -280,6 +306,7 @@ class LocalChatHistoryStore(
         return userMessage
     }
 
+    @Synchronized
     override fun editUserMessageAndTruncate(userMessageId: String, newContent: String): ChatMessage? {
         val clean = newContent.trim()
         if (clean.isEmpty()) return null
@@ -297,11 +324,12 @@ class LocalChatHistoryStore(
         return updatedUserMessage
     }
 
+    @Synchronized
     override fun clearAllHistory() {
         _sessions.value = emptyList()
         _messages.value = emptyList()
         _activeSessionId.value = UUID.randomUUID().toString()
-        runCatching { if (storageFile.exists()) storageFile.delete() }
+        runCatching { atomicStorageFile.delete() }.onFailure { Log.e(TAG, "Unable to delete chat history.", it) }
     }
 
     private fun ChatMessage.toDto() = PersistedMessageDto(
@@ -329,6 +357,8 @@ class LocalChatHistoryStore(
         )
         is MessageAttachment.AudioClip -> null
     }
+
+    private companion object { const val TAG = "LocalChatHistoryStore" }
 
     private fun PersistedMessageDto.toDomain() = ChatMessage(
         id = id,
@@ -372,6 +402,7 @@ class LocalNotesStore(
     moshi: Moshi
 ) {
     private val file = File(context.applicationContext.filesDir, AppConstants.NOTES_FILE)
+    private val atomicFile = AtomicFile(file)
     private val adapter = moshi.adapter(NotesEnvelope::class.java)
 
     private val _notes = MutableStateFlow<List<LocalNote>>(emptyList())
@@ -379,11 +410,12 @@ class LocalNotesStore(
 
     init {
         val loaded = runCatching {
-            if (file.exists()) adapter.fromJson(file.readText())?.notes else null
+            runCatching { atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it.readText())?.notes } }.getOrNull()
         }.getOrNull()
         _notes.value = loaded.orEmpty().sortedByDescending { it.updatedAtMillis }
     }
 
+    @Synchronized
     fun saveNote(title: String, content: String, existingId: String? = null) {
         val cleanTitle = title.trim().ifBlank { "Untitled Note" }
         val cleanContent = content.trim()
@@ -402,19 +434,36 @@ class LocalNotesStore(
         persist()
     }
 
+    @Synchronized
     fun deleteNote(noteId: String) {
         _notes.update { current -> current.filterNot { it.id == noteId } }
         persist()
     }
 
+    @Synchronized
     fun clearAll() {
         _notes.value = emptyList()
-        runCatching { if (file.exists()) file.delete() }
+        runCatching { atomicFile.delete() }.onFailure { Log.e(TAG, "Unable to delete local data.", it) }
     }
 
     private fun persist() {
-        runCatching { file.writeText(adapter.toJson(NotesEnvelope(_notes.value))) }
+        val output = try {
+            atomicFile.startWrite()
+        } catch (error: IOException) {
+            Log.e(TAG, "Unable to start atomic local-data write; previous data was preserved.", error)
+            return
+        }
+        try {
+            output.write(adapter.toJson(NotesEnvelope(_notes.value)).toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+            atomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            atomicFile.failWrite(output)
+            Log.e(TAG, "Atomic local-data write failed; previous data was restored.", error)
+        }
     }
+
+    private companion object { const val TAG = "LocalNotesStore" }
 }
 
 // --- Persistent Local Reminders ---
@@ -438,6 +487,7 @@ class LocalRemindersStore(
     moshi: Moshi
 ) {
     private val file = File(context.applicationContext.filesDir, AppConstants.REMINDERS_FILE)
+    private val atomicFile = AtomicFile(file)
     private val adapter = moshi.adapter(RemindersEnvelope::class.java)
 
     private val _reminders = MutableStateFlow<List<LocalReminder>>(emptyList())
@@ -445,11 +495,12 @@ class LocalRemindersStore(
 
     init {
         val loaded = runCatching {
-            if (file.exists()) adapter.fromJson(file.readText())?.reminders else null
+            runCatching { atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { adapter.fromJson(it.readText())?.reminders } }.getOrNull()
         }.getOrNull()
         _reminders.value = loaded.orEmpty().sortedByDescending { it.createdAtMillis }
     }
 
+    @Synchronized
     fun addReminder(title: String, scheduleHint: String = "") {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
@@ -461,6 +512,7 @@ class LocalRemindersStore(
         persist()
     }
 
+    @Synchronized
     fun toggleCompleted(reminderId: String) {
         _reminders.update { current ->
             current.map { item ->
@@ -470,17 +522,34 @@ class LocalRemindersStore(
         persist()
     }
 
+    @Synchronized
     fun deleteReminder(reminderId: String) {
         _reminders.update { current -> current.filterNot { it.id == reminderId } }
         persist()
     }
 
+    @Synchronized
     fun clearAll() {
         _reminders.value = emptyList()
-        runCatching { if (file.exists()) file.delete() }
+        runCatching { atomicFile.delete() }.onFailure { Log.e(TAG, "Unable to delete local data.", it) }
     }
 
     private fun persist() {
-        runCatching { file.writeText(adapter.toJson(RemindersEnvelope(_reminders.value))) }
+        val output = try {
+            atomicFile.startWrite()
+        } catch (error: IOException) {
+            Log.e(TAG, "Unable to start atomic local-data write; previous data was preserved.", error)
+            return
+        }
+        try {
+            output.write(adapter.toJson(RemindersEnvelope(_reminders.value)).toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+            atomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            atomicFile.failWrite(output)
+            Log.e(TAG, "Atomic local-data write failed; previous data was restored.", error)
+        }
     }
+
+    private companion object { const val TAG = "LocalRemindersStore" }
 }
