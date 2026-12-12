@@ -5,7 +5,7 @@ import com.example.core.config.AssistantLanguage
 
 object AaryoPersonality {
 
-    const val BASE_AARYO_INSTRUCTION = """You are Aaryo AI, an advanced J.A.R.V.I.S.-inspired personal AI operating system.
+    const val BASE_AARYO_INSTRUCTION = """You are Aaru, an advanced J.A.R.V.I.S.-inspired personal AI assistant.
 
 Your personality:
 - Poised, intelligent, calm, and respectfully witty when appropriate.
@@ -51,10 +51,10 @@ Never pretend to perform device actions, web searches, or file operations that y
         "You are operating in Writing Assistant mode. Craft polished, clear, well-toned emails, articles, messages, and summaries tailored to the user's audience."
 
     private val WAKE_WORD_PATTERNS = listOf(
-        Regex("\\b(?:hello|helo|halo|hey|hi|ok|okay|yo|namaste)\\s+(?:aaryo|aryo|aario|aarya|aariu|aayu|ario|aaryu|jarvis|jarves)\\b", RegexOption.IGNORE_CASE),
-        Regex("\\b(?:aaryo|aryo|jarvis)\\b", RegexOption.IGNORE_CASE),
-        Regex("(?:हेल्लो|हेलो|हे|हाय|ओके|नमस्ते)\\s*(?:आर्यो|आर्य|जार्विस)"),
-        Regex("(?:आर्यो|जार्विस)")
+        Regex("\\b(?:hello|helo|halo|hey|hi|ok|okay|yo|namaste)\\s+(?:aaru|aru|aaryo|aryo|aario|aarya|aariu|aayu|ario|aaryu|jarvis|jarves)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\b(?:aaru|aru|aaryo|aryo|jarvis)\\b", RegexOption.IGNORE_CASE),
+        Regex("(?:हेल्लो|हेलो|हे|हाय|ओके|नमस्ते)\\s*(?:आरु|आरू|आर्यो|आर्य|जार्विस)"),
+        Regex("(?:आरु|आरू|आर्यो|जार्विस)")
     )
 
     fun isHelloAaryoGreeting(transcript: String): Boolean {
@@ -64,6 +64,10 @@ Never pretend to perform device actions, web searches, or file operations that y
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), "")
             .replace(Regex("\\s+"), " ")
         return normalized in setOf(
+            "hello aaru",
+            "hey aaru",
+            "hi aaru",
+            "aaru",
             "hello aaryo",
             "helo aaryo",
             "halo aaryo",
@@ -87,6 +91,10 @@ Never pretend to perform device actions, web searches, or file operations that y
             "hi jarvis",
             "ok jarvis",
             "okay jarvis",
+            "हेलो आरु",
+            "हेलो आरू",
+            "आरु",
+            "आरू",
             "हेलो आर्यो",
             "हेल्लो आर्यो",
             "हे आर्यो",
