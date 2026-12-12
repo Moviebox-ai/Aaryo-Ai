@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Aaryo AI</string>
+    <string name="app_name">Aaru AI</string>
     <string name="app_tagline">PERSONAL AI OPERATING SYSTEM • GEMINI CORE</string>
-    <string name="aaryo_brand_upper">AARYO AI</string>
+    <string name="aaryo_brand_upper">AARU AI</string>
 
     <!-- Navigation & Common -->
     <string name="nav_back">Navigate back</string>
@@ -50,22 +50,22 @@
     <string name="voice_state_speaking">VOCALIZING RESPONSE…</string>
     <string name="voice_state_error">LINK INTERRUPTED — TAP RETRY</string>
     <string name="voice_state_offline">OFFLINE — VOICE AI REQUIRES NETWORK</string>
-    <string name="voice_greeting_reply">Hello Sir. Aaryo AI is online. How may I assist you?</string>
+    <string name="voice_greeting_reply">Hello Sir. Aaru AI is online. How may I assist you?</string>
     <string name="voice_start_listening">Start Listening</string>
     <string name="voice_stop_listening">Stop Listening</string>
     <string name="voice_permission_title">Microphone Access Required</string>
-    <string name="voice_permission_body">Aaryo AI uses Android SpeechRecognizer to convert your spoken Hindi or English commands into text. Audio is only captured when you tap the AI Core.</string>
+    <string name="voice_permission_body">Aaru AI uses Android SpeechRecognizer to convert your spoken Hindi or English commands into text. Audio is only captured when you tap the AI Core.</string>
     <string name="voice_permission_grant">Grant Microphone Permission</string>
     <string name="voice_transparency_note">On-demand in-app voice activation. Always-on background wake-word listening is not enabled to preserve battery and privacy.</string>
     <string name="voice_open_chat">Open in Chat</string>
     <string name="voice_you_said">TRANSCRIPT</string>
-    <string name="voice_aaryo_reply">AARYO RESPONSE</string>
+    <string name="voice_aaryo_reply">AARU RESPONSE</string>
 
     <!-- Chat Screen -->
-    <string name="chat_title">AARYO NEURAL CHAT</string>
-    <string name="chat_welcome_headline">Aaryo AI Terminal Ready</string>
+    <string name="chat_title">AARU NEURAL CHAT</string>
+    <string name="chat_welcome_headline">Aaru AI Terminal Ready</string>
     <string name="chat_welcome_subtitle">Speak or type in English or Hindi. Context is preserved locally and transmitted directly to Google Gemini over HTTPS.</string>
-    <string name="chat_welcome_hero_desc">Aaryo AI Neural Interface</string>
+    <string name="chat_welcome_hero_desc">Aaru AI Neural Interface</string>
     <string name="chat_input_placeholder">Transmit command or question…</string>
     <string name="chat_send_desc">Send message</string>
     <string name="chat_voice_input_desc">Voice input</string>
@@ -73,7 +73,7 @@
     <string name="chat_clear_desc">Clear conversation</string>
     <string name="chat_history_desc">Conversation history</string>
     <string name="chat_model_selector_desc">Select Gemini model</string>
-    <string name="chat_thinking">Aaryo is synthesizing response…</string>
+    <string name="chat_thinking">Aaru is synthesizing response…</string>
     <string name="chat_setup_key_banner_title">Connect your Gemini API Key</string>
     <string name="chat_setup_key_banner_body">Add a Google AI Studio key in API Key Settings to activate Gemini intelligence.</string>
     <string name="chat_setup_key_action">Configure Key</string>
@@ -83,7 +83,7 @@
     <string name="chat_suggestion_3">Translate: Good morning, all systems are ready (into Hindi)</string>
     <string name="chat_suggestion_4">Help me optimize a slow SQL query</string>
     <string name="chat_message_user_label">OPERATOR</string>
-    <string name="chat_message_ai_label">AARYO AI</string>
+    <string name="chat_message_ai_label">AARU AI</string>
     <string name="chat_message_failed">Transmission failed</string>
     <string name="chat_clear_dialog_title">Clear conversation?</string>
     <string name="chat_clear_dialog_body">This removes all messages from the active conversation. Your saved API key and preferences remain intact.</string>
@@ -99,7 +99,7 @@
     <string name="tools_screen_title">AI COMMAND CENTER</string>
     <string name="tools_web_search_note">Opens Google Search directly in your device browser. Direct in-chat web scraping is not connected.</string>
     <string name="tools_confirm_action_title">Confirm System Action</string>
-    <string name="tools_confirm_action_body">Aaryo AI is requesting permission to launch: %1$s. Proceed?</string>
+    <string name="tools_confirm_action_body">Aaru AI is requesting permission to launch: %1$s. Proceed?</string>
 
     <!-- API Key Settings Screen -->
     <string name="api_key_screen_title">GEMINI API KEY</string>
@@ -146,7 +146,7 @@
     <string name="settings_model_title">Active Gemini Model</string>
     <string name="settings_voice_auto_speak">Auto-Speak Voice Replies</string>
     <string name="settings_voice_auto_speak_sub">Read Gemini answers aloud via Text-to-Speech in Voice Interface</string>
-    <string name="settings_voice_test">Test Aaryo Voice</string>
+    <string name="settings_voice_test">Test Aaru Voice</string>
     <string name="settings_language_title">Assistant Language</string>
     <string name="settings_speech_speed_title">Speech Speed</string>
     <string name="settings_sound_effects">HUD Sound Effects</string>
@@ -167,18 +167,18 @@
     <string name="settings_proxy_invalid_url">Proxy URL must start with https:// and be a valid URL.</string>
     <string name="settings_proxy_reset">Use Default</string>
     <string name="settings_privacy_title">Privacy &amp; Security Policy</string>
-    <string name="settings_privacy_subtitle">How Aaryo AI handles audio, notes, chats, and keys</string>
-    <string name="settings_about_title">About Aaryo AI</string>
+    <string name="settings_privacy_subtitle">How Aaru AI handles audio, notes, chats, and keys</string>
+    <string name="settings_about_title">About Aaru AI</string>
     <string name="settings_about_subtitle">Version %1$s • Clean Architecture + Gemini Core</string>
 
     <!-- Privacy Policy Dialog Content -->
-    <string name="privacy_policy_content">Aaryo AI is engineered with local-first privacy and hardware-backed security:\n\n• API Credentials: Your Gemini API key is encrypted locally via Android Keystore (AES-256-GCM), isolated from chat data, excluded from cloud backups, and never logged.\n\n• Direct Communication: Prompts are sent directly over HTTPS (TLS) to the official Google Gemini API (or your configured HTTPS proxy). No third-party tracking servers are used.\n\n• Voice Privacy: Microphone audio is only captured on-demand when you tap Voice Input and is processed by Android\'s SpeechRecognizer service. Background always-on wake-word recording is not performed.\n\n• Local Data Control: Conversations, notes, and reminders are stored exclusively on your device and can be deleted at any time.\n\n• Permissions: Only INTERNET, ACCESS_NETWORK_STATE, and runtime RECORD_AUDIO (for voice) are requested. System actions ask confirmation before launching.</string>
+    <string name="privacy_policy_content">Aaru AI is engineered with local-first privacy and hardware-backed security:\n\n• API Credentials: Your Gemini API key is encrypted locally via Android Keystore (AES-256-GCM), isolated from chat data, excluded from cloud backups, and never logged.\n\n• Direct Communication: Prompts are sent directly over HTTPS (TLS) to the official Google Gemini API (or your configured HTTPS proxy). No third-party tracking servers are used.\n\n• Voice Privacy: Microphone audio is only captured on-demand when you tap Voice Input and is processed by Android\'s SpeechRecognizer service. Background always-on wake-word recording is not performed.\n\n• Local Data Control: Conversations, notes, and reminders are stored exclusively on your device and can be deleted at any time.\n\n• Permissions: Only INTERNET, ACCESS_NETWORK_STATE, and runtime RECORD_AUDIO (for voice) are requested. System actions ask confirmation before launching.</string>
 
     <!-- About Dialog Content -->
-    <string name="about_app_content">Aaryo AI is a futuristic personal AI assistant inspired by cinematic HUD operating systems. Built with Kotlin, Jetpack Compose, Material Design 3, Clean Architecture, MVVM, Retrofit/OkHttp, Moshi, Jetpack DataStore, Android SpeechRecognizer, Android TextToSpeech, and Android Keystore AES-256-GCM encryption.</string>
+    <string name="about_app_content">Aaru AI is a futuristic personal AI assistant inspired by cinematic HUD operating systems. Built with Kotlin, Jetpack Compose, Material Design 3, Clean Architecture, MVVM, Retrofit/OkHttp, Moshi, Jetpack DataStore, Android SpeechRecognizer, Android TextToSpeech, and Android Keystore AES-256-GCM encryption.</string>
 
     <!-- Error Messages -->
-    <string name="error_missing_api_key">No Gemini API key is configured. Add your key in API Key Settings to activate Aaryo AI.</string>
+    <string name="error_missing_api_key">No Gemini API key is configured. Add your key in API Key Settings to activate Aaru AI.</string>
     <string name="error_invalid_api_key">Your Gemini API key appears invalid. Check your key in API Key Settings and try again.</string>
     <string name="error_unauthorized">Unauthorized request. Verify your Gemini API key permissions and billing quota in Google AI Studio.</string>
     <string name="error_rate_limit">API rate limit reached. Please wait a moment before sending another message.</string>
