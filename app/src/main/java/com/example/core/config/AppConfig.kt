@@ -149,6 +149,7 @@ data class UserSettings(
     val speechSpeed: Float = 1.0f,
     val autoSpeakReplies: Boolean = true,
     val handsFreeWakeWordEnabled: Boolean = true,
+    val backgroundWakeWordEnabled: Boolean = false,
     val soundEffectsEnabled: Boolean = true,
     val personalityMode: AiPersonalityMode = AiPersonalityMode.JARVIS,
     val temperature: Float = 0.7f,

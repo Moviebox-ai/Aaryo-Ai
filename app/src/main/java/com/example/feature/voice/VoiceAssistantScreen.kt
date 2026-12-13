@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,10 +82,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +118,7 @@ import com.example.ui.components.HudBackdrop
 import com.example.ui.components.HudSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalGemChatExtendedColors
+import com.example.voice.BackgroundWakeWordController
 import kotlinx.coroutines.launch
 
 private data class QuickVoiceProtocol(
@@ -132,10 +136,12 @@ fun VoiceAssistantScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val backgroundWakeWordEnabled by rememberUpdatedState(uiState.settings.backgroundWakeWordEnabled)
     val extended = LocalGemChatExtendedColors.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var permissionDenied by remember { mutableStateOf(false) }
+    var pendingBackgroundWakeWordStart by remember { mutableStateOf(false) }
     var showCalibrationSheet by remember { mutableStateOf(false) }
 
     val checkMicPermission: () -> Boolean = remember(context) {
@@ -147,11 +153,40 @@ fun VoiceAssistantScreen(
         }
     }
 
+    val enableBackgroundWakeWord: () -> Unit = {
+        viewModel.setBackgroundWakeWordEnabled(true)
+        BackgroundWakeWordController.start(context)
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         permissionDenied = !granted
         viewModel.onMicPermissionResult(granted)
+        if (pendingBackgroundWakeWordStart) {
+            pendingBackgroundWakeWordStart = false
+            if (granted) {
+                enableBackgroundWakeWord()
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (pendingBackgroundWakeWordStart) {
+            if (granted && checkMicPermission()) {
+                pendingBackgroundWakeWordStart = false
+                enableBackgroundWakeWord()
+            } else if (granted) {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                pendingBackgroundWakeWordStart = false
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Allow notifications to keep the background microphone service visible.")
+                }
+            }
+        }
     }
 
     val voicePopupLauncher = rememberLauncherForActivityResult(
@@ -168,10 +203,23 @@ fun VoiceAssistantScreen(
         }
     }
 
+    LaunchedEffect(backgroundWakeWordEnabled) {
+        if (backgroundWakeWordEnabled && checkMicPermission()) {
+            BackgroundWakeWordController.start(context)
+        } else {
+            BackgroundWakeWordController.stop(context)
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    if (backgroundWakeWordEnabled && checkMicPermission()) {
+                        BackgroundWakeWordController.start(context)
+                    } else {
+                        BackgroundWakeWordController.stop(context)
+                    }
                     viewModel.onScreenVisibilityChanged(visible = true, hasMicPermission = checkMicPermission())
                 }
                 Lifecycle.Event.ON_PAUSE -> {
@@ -185,6 +233,11 @@ fun VoiceAssistantScreen(
         // Lifecycle observers do not replay the current ON_RESUME event, so sync
         // the voice session immediately when the screen is already visible.
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (backgroundWakeWordEnabled && checkMicPermission()) {
+                BackgroundWakeWordController.start(context)
+            } else {
+                BackgroundWakeWordController.stop(context)
+            }
             viewModel.onScreenVisibilityChanged(
                 visible = true,
                 hasMicPermission = checkMicPermission()
@@ -208,6 +261,7 @@ fun VoiceAssistantScreen(
     val statusLabel = when (uiState.phase) {
         VoiceSessionPhase.IDLE -> when {
             !uiState.hasMicPermission -> "ALLOW MICROPHONE"
+            uiState.settings.backgroundWakeWordEnabled -> "BACKGROUND WAKE WORD ACTIVE"
             uiState.isMicMuted -> "LIVE MIC MUTED"
             else -> "VOICE STANDBY"
         }
@@ -963,7 +1017,54 @@ fun VoiceAssistantScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = uiState.settings.handsFreeWakeWordEnabled,
-                        onCheckedChange = { viewModel.setHandsFreeWakeWord(it) }
+                        onCheckedChange = { enabled ->
+                            if (enabled && !checkMicPermission()) {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                viewModel.setHandsFreeWakeWord(enabled)
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Background Wake Word", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Offline “Hey Aaru” detection while the screen is locked. A persistent microphone notification is shown.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = uiState.settings.backgroundWakeWordEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                pendingBackgroundWakeWordStart = true
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (!checkMicPermission()) {
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    pendingBackgroundWakeWordStart = false
+                                    enableBackgroundWakeWord()
+                                }
+                            } else {
+                                pendingBackgroundWakeWordStart = false;
+                                BackgroundWakeWordController.stop(context)
+                                viewModel.setBackgroundWakeWordEnabled(false)
+                            }
+                        }
                     )
                 }
 

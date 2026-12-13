@@ -117,11 +117,32 @@ class VoiceAssistantViewModel(
     init {
         viewModelScope.launch {
             settingsRepository.userSettings.collect { settings ->
+                val wasBackgroundWakeWordEnabled = _uiState.value.settings.backgroundWakeWordEnabled
                 _uiState.update { it.copy(settings = settings) }
-                if (isScreenVisible && _uiState.value.hasMicPermission && !settings.handsFreeWakeWordEnabled) {
-                    if (_uiState.value.phase == VoiceSessionPhase.STANDBY) {
-                        pauseLiveMic()
+                if (settings.backgroundWakeWordEnabled) {
+                    restartLoopJob?.cancel()
+                    speechController.cancel()
+                    _uiState.update { state ->
+                        state.copy(
+                            phase = if (state.phase == VoiceSessionPhase.STANDBY || state.phase == VoiceSessionPhase.LISTENING) {
+                                VoiceSessionPhase.IDLE
+                            } else state.phase,
+                            partialTranscript = "",
+                            wakeWordDetected = false
+                        )
                     }
+                } else if (
+                    wasBackgroundWakeWordEnabled &&
+                    isScreenVisible &&
+                    _uiState.value.hasMicPermission &&
+                    !_uiState.value.isMicMuted &&
+                    settings.handsFreeWakeWordEnabled &&
+                    _uiState.value.isSpeechAvailable &&
+                    _uiState.value.phase == VoiceSessionPhase.IDLE
+                ) {
+                    startStandbyListening(clearFollowUp = true)
+                } else if (isScreenVisible && _uiState.value.hasMicPermission && !settings.handsFreeWakeWordEnabled) {
+                    if (_uiState.value.phase == VoiceSessionPhase.STANDBY) pauseLiveMic()
                 }
             }
         }
@@ -221,6 +242,7 @@ class VoiceAssistantViewModel(
         if (hasMicPermission &&
             !_uiState.value.isMicMuted &&
             _uiState.value.settings.handsFreeWakeWordEnabled &&
+            !_uiState.value.settings.backgroundWakeWordEnabled &&
             _uiState.value.isSpeechAvailable &&
             _uiState.value.phase == VoiceSessionPhase.IDLE
         ) {
@@ -230,7 +252,7 @@ class VoiceAssistantViewModel(
 
     fun onMicPermissionResult(granted: Boolean) {
         _uiState.update { it.copy(hasMicPermission = granted, errorText = null) }
-        if (granted && _uiState.value.isSpeechAvailable) {
+        if (granted && !_uiState.value.settings.backgroundWakeWordEnabled && _uiState.value.isSpeechAvailable) {
             _uiState.update { it.copy(isMicMuted = false) }
             startStandbyListening(clearFollowUp = true)
         }
@@ -840,12 +862,31 @@ class VoiceAssistantViewModel(
         }
     }
 
+    fun setBackgroundWakeWordEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                restartLoopJob?.cancel()
+                speechController.cancel()
+                _uiState.update { state ->
+                    state.copy(
+                        phase = if (state.phase == VoiceSessionPhase.STANDBY || state.phase == VoiceSessionPhase.LISTENING) {
+                            VoiceSessionPhase.IDLE
+                        } else state.phase,
+                        partialTranscript = "",
+                        wakeWordDetected = false
+                    )
+                }
+            }
+            settingsRepository.setBackgroundWakeWordEnabled(enabled)
+        }
+    }
+
     fun setHandsFreeWakeWord(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setHandsFreeWakeWordEnabled(enabled)
             if (!enabled) {
                 pauseLiveMic()
-            } else if (isScreenVisible && _uiState.value.hasMicPermission) {
+            } else if (isScreenVisible && _uiState.value.hasMicPermission && !_uiState.value.settings.backgroundWakeWordEnabled) {
                 _uiState.update { it.copy(isMicMuted = false) }
                 startStandbyListening(clearFollowUp = true)
             }

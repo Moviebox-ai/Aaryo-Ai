@@ -2,13 +2,14 @@
 
 Aaru is an Android AI assistant built with Kotlin and Jetpack Compose. It combines Gemini-powered chat with Android voice input, spoken responses, and a small set of on-device actions.
 
-> **Project status:** Active development. Background wake-word listening, offline wake-word detection, and a persistent microphone foreground service are not implemented yet. The current voice session is tied to the visible app screen. Do not treat planned capabilities as available features.
+**Project status:** Active development. The voice module now includes Sherpa-ONNX offline wake-word detection in a microphone foreground service. See the limitations below; lock-screen wake-word detection is not the same as a complete hands-free command session. Do not treat planned capabilities as available features.
 
 ## Current capabilities
 
 - Kotlin + Jetpack Compose Android application.
 - Gemini API-backed chat and response generation.
 - Hindi and English voice input through Android SpeechRecognizer (device/service availability and language support vary).
+- Offline English wake-word spotting for “Hey Aaru” using Sherpa-ONNX, with a persistent microphone foreground-service notification.
 - Text-to-speech responses.
 - Voice command routing for supported Android actions.
 - Local conversation, notes, reminders, settings, notification and AI-memory storage (see implementation and UI for current scope).
@@ -58,7 +59,7 @@ The debug APK is normally written to `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Voice and privacy
 
-Microphone access requires Android's runtime permission. The current implementation captures voice while the voice screen/session is active; the app does not currently provide always-on background wake-word listening. Speech recognition may use an Android recognition service and may send audio to that service according to the device provider's privacy policy. Review the current permission and privacy UI before release.
+Microphone access requires Android's runtime permission. The separate “Background Wake Word” preference keeps the on-device “Hey Aaru” detector active when the voice screen is backgrounded or the screen is locked. Android requires microphone permission and a persistent foreground-service notification; the user starts the feature from the visible app. Audio for wake-word detection is processed locally by Sherpa-ONNX. The bundled GigaSpeech KWS model is English-only: Hindi wake-word detection is not provided. After detecting “Hey Aaru”, Aaru posts a notification; tapping it opens the app and automatically pauses background listening so the normal voice command flow can use the microphone. Re-enable Background Wake Word after the command if you want it listening again. Fully hands-free command capture and execution while the device remains locked are not implemented. Android may stop foreground services under battery, manufacturer, or system restrictions. Speech recognition for the follow-up command may use an Android recognition service and its own privacy policy. Review permissions, notification visibility, battery behavior and applicable Play policies before release.
 
 ## Contributing
 

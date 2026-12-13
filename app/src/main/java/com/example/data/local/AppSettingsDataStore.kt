@@ -48,6 +48,7 @@ class AppSettingsDataStore(
                 speechSpeed = prefs[KEY_SPEECH_SPEED] ?: 1.0f,
                 autoSpeakReplies = prefs[KEY_AUTO_SPEAK] ?: true,
                 handsFreeWakeWordEnabled = prefs[KEY_HANDS_FREE_WAKE_WORD] ?: true,
+                backgroundWakeWordEnabled = prefs[KEY_BACKGROUND_WAKE_WORD] ?: false,
                 soundEffectsEnabled = prefs[KEY_SOUND_EFFECTS] ?: true,
                 personalityMode = AiPersonalityMode.fromStorageKey(prefs[KEY_PERSONALITY]),
                 temperature = prefs[KEY_TEMPERATURE] ?: 0.7f,
@@ -104,6 +105,10 @@ class AppSettingsDataStore(
         }
     }
 
+    suspend fun updateBackgroundWakeWordEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_BACKGROUND_WAKE_WORD] = enabled }
+    }
+
     suspend fun updateHandsFreeWakeWordEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_HANDS_FREE_WAKE_WORD] = enabled
@@ -155,6 +160,7 @@ class AppSettingsDataStore(
         val KEY_SPEECH_SPEED = floatPreferencesKey("speech_speed")
         val KEY_AUTO_SPEAK = booleanPreferencesKey("auto_speak_replies")
         val KEY_HANDS_FREE_WAKE_WORD = booleanPreferencesKey("hands_free_wake_word")
+        val KEY_BACKGROUND_WAKE_WORD = booleanPreferencesKey("background_wake_word_enabled")
         val KEY_SOUND_EFFECTS = booleanPreferencesKey("sound_effects_enabled")
         val KEY_PERSONALITY = stringPreferencesKey("ai_personality_mode")
         val KEY_TEMPERATURE = floatPreferencesKey("generation_temperature")

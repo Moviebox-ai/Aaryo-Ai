@@ -16,3 +16,9 @@
 local.properties
 .env
 debug.keystore
+
+# Generated Sherpa-ONNX native runtime and keyword model assets
+/app/libs/sherpa-onnx.aar
+/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/
+
+/.build/
