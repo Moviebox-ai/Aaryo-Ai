@@ -12,9 +12,6 @@ object BackgroundWakeWordController {
     }
 
     fun stop(context: Context) {
-        context.startService(
-            Intent(context, BackgroundWakeWordService::class.java)
-                .setAction(BackgroundWakeWordService.ACTION_STOP)
-        )
+        context.stopService(Intent(context, BackgroundWakeWordService::class.java))
     }
 }
