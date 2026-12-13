@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
             // Hand the microphone back to the normal voice session after the user taps
             // the wake-word notification. Background listening remains an explicit opt-in.
             appContainer.settingsRepository.setBackgroundWakeWordEnabled(false)
+            BackgroundWakeWordController.stop(this@MainActivity)
         }
     }
 
