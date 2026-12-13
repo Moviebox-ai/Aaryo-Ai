@@ -16,7 +16,7 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import com.example.MainActivity
+import com.example.data.local.AppSettingsDataStore
 import com.example.R
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
@@ -24,6 +24,10 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
 /**
@@ -47,6 +51,7 @@ class BackgroundWakeWordService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopRecognition()
+                disableBackgroundPreference()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -219,6 +224,14 @@ class BackgroundWakeWordService : Service() {
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply { description = "Alert shown after the Hey Aaru wake phrase is detected." }
             manager.createNotificationChannels(listOf(serviceChannel, wakeChannel))
+        }
+    }
+
+    private fun disableBackgroundPreference() {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                AppSettingsDataStore(applicationContext).updateBackgroundWakeWordEnabled(false)
+            }.onFailure { Log.e(TAG, "Unable to persist background wake-word stop", it) }
         }
     }
 
