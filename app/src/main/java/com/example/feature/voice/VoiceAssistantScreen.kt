@@ -174,13 +174,15 @@ fun VoiceAssistantScreen(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) {
+    ) { granted ->
         if (pendingBackgroundWakeWordStart) {
-            if (checkMicPermission()) {
+            if (granted && checkMicPermission()) {
                 pendingBackgroundWakeWordStart = false
                 enableBackgroundWakeWord()
-            } else {
+            } else if (granted) {
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                pendingBackgroundWakeWordStart = false
             }
         }
     }
@@ -220,6 +222,7 @@ fun VoiceAssistantScreen(
         // Lifecycle observers do not replay the current ON_RESUME event, so sync
         // the voice session immediately when the screen is already visible.
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            BackgroundWakeWordController.stop(context)
             viewModel.onScreenVisibilityChanged(
                 visible = true,
                 hasMicPermission = checkMicPermission()
