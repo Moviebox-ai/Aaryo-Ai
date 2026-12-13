@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -152,6 +153,25 @@ fun VoiceAssistantScreen(
         }
     }
 
+    val enableBackgroundWakeWord: () -> Unit = {
+        viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = true)
+        viewModel.setBackgroundWakeWordEnabled(true)
+        BackgroundWakeWordController.start(context)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        if (pendingBackgroundWakeWordStart) {
+            if (checkMicPermission()) {
+                pendingBackgroundWakeWordStart = false
+                enableBackgroundWakeWord()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -160,9 +180,7 @@ fun VoiceAssistantScreen(
         if (pendingBackgroundWakeWordStart) {
             pendingBackgroundWakeWordStart = false
             if (granted) {
-                viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = true)
-                viewModel.setBackgroundWakeWordEnabled(true)
-                BackgroundWakeWordController.start(context)
+                enableBackgroundWakeWord()
             }
         }
     }
@@ -1010,17 +1028,23 @@ fun VoiceAssistantScreen(
                     Switch(
                         checked = uiState.settings.backgroundWakeWordEnabled,
                         onCheckedChange = { enabled ->
-                            if (enabled && !checkMicPermission()) {
+                            if (enabled) {
                                 pendingBackgroundWakeWordStart = true
-                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            } else if (enabled) {
-                                viewModel.onScreenVisibilityChanged(
-                                    visible = false,
-                                    hasMicPermission = true
-                                )
-                                viewModel.setBackgroundWakeWordEnabled(true)
-                                BackgroundWakeWordController.start(context)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (!checkMicPermission()) {
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    pendingBackgroundWakeWordStart = false
+                                    enableBackgroundWakeWord()
+                                }
                             } else {
+                                pendingBackgroundWakeWordStart = false;
                                 BackgroundWakeWordController.stop(context)
                                 viewModel.setBackgroundWakeWordEnabled(false)
                                 viewModel.onScreenVisibilityChanged(
