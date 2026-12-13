@@ -2,7 +2,7 @@
 
 Aaru is an Android AI assistant built with Kotlin and Jetpack Compose. It combines Gemini-powered chat with Android voice input, spoken responses, and a small set of on-device actions.
 
- > **Project status:** Active development. The voice module now includes Sherpa-ONNX offline wake-word detection in a microphone foreground service. See the limitations below; lock-screen wake-word detection is not the same as a complete hands-free command session. Do not treat planned capabilities as available features.
+**Project status:** Active development. The voice module now includes Sherpa-ONNX offline wake-word detection in a microphone foreground service. See the limitations below; lock-screen wake-word detection is not the same as a complete hands-free command session. Do not treat planned capabilities as available features.
 
 ## Current capabilities
 
