@@ -864,6 +864,19 @@ class VoiceAssistantViewModel(
 
     fun setBackgroundWakeWordEnabled(enabled: Boolean) {
         viewModelScope.launch {
+            if (enabled) {
+                restartLoopJob?.cancel()
+                speechController.cancel()
+                _uiState.update { state ->
+                    state.copy(
+                        phase = if (state.phase == VoiceSessionPhase.STANDBY || state.phase == VoiceSessionPhase.LISTENING) {
+                            VoiceSessionPhase.IDLE
+                        } else state.phase,
+                        partialTranscript = "",
+                        wakeWordDetected = false
+                    )
+                }
+            }
             settingsRepository.setBackgroundWakeWordEnabled(enabled)
         }
     }
