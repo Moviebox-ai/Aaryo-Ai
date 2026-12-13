@@ -63,6 +63,9 @@ jobs:
             fi
           fi
 
+      - name: Prepare Sherpa-ONNX wake-word runtime
+        run: bash scripts/prepare-wake-word-assets.sh
+
       - name: Run Unit & Robolectric Tests
         run: gradle :app:testDebugUnitTest --stacktrace
 
