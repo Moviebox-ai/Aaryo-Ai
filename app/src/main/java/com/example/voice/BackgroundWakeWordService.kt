@@ -185,8 +185,14 @@ class BackgroundWakeWordService : Service() {
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(WAKE_NOTIFICATION_ID, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(TAG, "Notification permission was revoked; wake alert cannot be displayed")
+        } else {
+            getSystemService(NotificationManager::class.java).notify(WAKE_NOTIFICATION_ID, notification)
+        }
         // Release the microphone before the user opens the foreground voice interface.
         running = false
         stopSelf()
