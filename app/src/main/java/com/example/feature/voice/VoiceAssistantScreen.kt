@@ -159,19 +159,6 @@ fun VoiceAssistantScreen(
         BackgroundWakeWordController.start(context)
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) {
-        if (pendingBackgroundWakeWordStart) {
-            if (checkMicPermission()) {
-                pendingBackgroundWakeWordStart = false
-                enableBackgroundWakeWord()
-            } else {
-                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        }
-    }
-
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -181,6 +168,19 @@ fun VoiceAssistantScreen(
             pendingBackgroundWakeWordStart = false
             if (granted) {
                 enableBackgroundWakeWord()
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        if (pendingBackgroundWakeWordStart) {
+            if (checkMicPermission()) {
+                pendingBackgroundWakeWordStart = false
+                enableBackgroundWakeWord()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }
@@ -199,7 +199,7 @@ fun VoiceAssistantScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner, uiState.settings.handsFreeWakeWordEnabled) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
@@ -228,7 +228,7 @@ fun VoiceAssistantScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
-            if (uiState.settings.handsFreeWakeWordEnabled && checkMicPermission()) {
+            if (backgroundWakeWordEnabled && checkMicPermission()) {
                 BackgroundWakeWordController.start(context)
             }
         }
