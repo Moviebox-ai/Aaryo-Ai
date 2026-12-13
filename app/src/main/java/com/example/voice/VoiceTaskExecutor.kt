@@ -45,7 +45,7 @@ class VoiceTaskExecutor(
         if (AaryoPersonality.isHelloAaryoGreeting(clean)) {
             return VoiceTaskExecutionResult(
                 handledLocally = true,
-                actionTitle = "J.A.R.V.I.S. Core Online",
+                actionTitle = "Aaru Core Online",
                 actionDetail = "Greeting acknowledged",
                 spokenReply = "At your service, $cleanCallSign. All systems are online. How may I assist you?"
             )
@@ -54,9 +54,9 @@ class VoiceTaskExecutor(
         // 0. J.A.R.V.I.S. Morning / System Briefing
         if (containsAny(
                 lower,
-                "morning briefing", "daily briefing", "jarvis briefing", "aaryo briefing",
+                "morning briefing", "daily briefing", "jarvis briefing", "aaryo briefing", "aaru briefing",
                 "system report", "jarvis report", "system check", "all systems",
-                "aaryo status", "good morning", "suprabhat", "briefing do", "status report"
+                "aaryo status", "aaru status", "good morning", "suprabhat", "briefing do", "status report"
             )
         ) {
             return dailyBriefingResult(cleanCallSign)
@@ -92,8 +92,8 @@ class VoiceTaskExecutor(
             return VoiceTaskExecutionResult(
                 handledLocally = true,
                 actionTitle = "Identity Protocol",
-                actionDetail = "Aaryo AI Core",
-                spokenReply = "I am Aaryo, your personal J.A.R.V.I.S.-style AI operating system, $cleanCallSign. I can manage device controls, notes, reminders, and answer your questions in English or Hindi."
+                actionDetail = "Aaru AI Core",
+                spokenReply = "I am Aaru, your personal J.A.R.V.I.S.-style AI assistant, $cleanCallSign. I can manage device controls, notes, reminders, and answer your questions in English or Hindi."
             )
         }
 
@@ -395,7 +395,7 @@ class VoiceTaskExecutor(
             val eventTitle = extractAfterPrefixes(
                 clean,
                 listOf("add calendar event ", "create calendar event ", "calendar event ", "open calendar ")
-            ).orEmpty().ifBlank { "Aaryo AI Event" }
+            ).orEmpty().ifBlank { "Aaru AI Event" }
             return openCalendarResult(eventTitle)
         }
 
@@ -445,14 +445,14 @@ class VoiceTaskExecutor(
             "SET_ALARM" -> {
                 val parsed = parseColonTime(param1) ?: parseAlarmTime(param1.lowercase(Locale.ROOT))
                 if (parsed != null) {
-                    setAlarmResult(parsed.first, parsed.second, param2.ifBlank { "Aaryo AI Alarm" })
+                    setAlarmResult(parsed.first, parsed.second, param2.ifBlank { "Aaru AI Alarm" })
                 } else {
                     openAlarmsResult()
                 }
             }
             "SET_TIMER" -> {
                 val secs = param1.toIntOrNull() ?: parseTimerSeconds(param1.lowercase(Locale.ROOT)) ?: 60
-                setTimerResult(secs, param2.ifBlank { "Aaryo AI Timer" })
+                setTimerResult(secs, param2.ifBlank { "Aaru AI Timer" })
             }
             "OPEN_CAMERA" -> openCameraResult(videoMode = param1.equals("video", ignoreCase = true))
             "DIAL_NUMBER" -> {
@@ -474,7 +474,7 @@ class VoiceTaskExecutor(
             "ADD_REMINDER" -> addReminderResult(if (param2.isNotBlank()) "$param1 $param2" else param1)
             "OPEN_APP" -> launchAppResult(param1)
             "OPEN_ALARMS" -> openAlarmsResult()
-            "OPEN_CALENDAR" -> openCalendarResult(param1.ifBlank { "Aaryo AI Event" })
+            "OPEN_CALENDAR" -> openCalendarResult(param1.ifBlank { "Aaru AI Event" })
             "OPEN_DIALER" -> openDialerResult()
             "WEB_SEARCH" -> webSearchResult(param1)
             "CHECK_TELEMETRY" -> telemetryResult()
@@ -536,7 +536,7 @@ class VoiceTaskExecutor(
     private suspend fun setAlarmResult(
         hour24: Int,
         minute: Int,
-        label: String = "Aaryo AI Alarm"
+        label: String = "Aaru AI Alarm"
     ): VoiceTaskExecutionResult {
         val launched = deviceController.setAlarm(hour24, minute, label)
         if (launched) usageStatsRepository.recordAgentAction()
@@ -556,7 +556,7 @@ class VoiceTaskExecutor(
 
     private suspend fun setTimerResult(
         seconds: Int,
-        label: String = "Aaryo AI Timer"
+        label: String = "Aaru AI Timer"
     ): VoiceTaskExecutionResult {
         val launched = deviceController.setTimer(seconds, label)
         if (launched) usageStatsRepository.recordAgentAction()
@@ -652,7 +652,7 @@ class VoiceTaskExecutor(
             actionDetail = targetName,
             succeeded = launched,
             spokenReply = if (launched) {
-                "Opened phone dialer. Pick '$targetName' or enter their digits to tap Call (Aaryo does not read private contacts silently)."
+                "Opened phone dialer. Pick '$targetName' or enter their digits to tap Call (Aaru does not read private contacts silently)."
             } else {
                 "No phone dialer app was found on this device."
             }
@@ -708,7 +708,7 @@ class VoiceTaskExecutor(
     }
 
     private suspend fun copyTextResult(text: String): VoiceTaskExecutionResult {
-        val copied = deviceController.copyToClipboard("Aaryo Voice", text)
+        val copied = deviceController.copyToClipboard("Aaru Voice", text)
         if (copied) usageStatsRepository.recordAgentAction()
         return VoiceTaskExecutionResult(
             handledLocally = true,
@@ -851,7 +851,7 @@ class VoiceTaskExecutor(
         )
         return VoiceTaskExecutionResult(
             handledLocally = true,
-            actionTitle = "J.A.R.V.I.S. Briefing",
+            actionTitle = "Aaru Briefing",
             actionDetail = "$timeText • Battery $batteryText",
             succeeded = true,
             spokenReply = reply
@@ -1178,7 +1178,7 @@ class VoiceTaskExecutor(
     companion object {
         private val ACTION_TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)(?:\\|([^|\\]]*))?(?:\\|([^\\]]*))?]]")
 
-        const val VOICE_AGENT_SYSTEM_ADDON = """You are Aaryo's Voice Command & Phone Control Executor. The user expects you to perform tasks directly on their voice command within Android & Google Play rules.
+        const val VOICE_AGENT_SYSTEM_ADDON = """You are Aaru's Voice Command & Phone Control Executor. The user expects you to perform tasks directly on their voice command within Android & Google Play rules.
 When the user asks to perform one of these REAL on-device actions (in English, Hindi, or Hinglish), append ONE tag at the very end of your reply:
 - Toggle flashlight: [[ACTION:FLASHLIGHT|on]] or [[ACTION:FLASHLIGHT|off]]
 - Volume or mute: [[ACTION:VOLUME|up]] (or down / mute / unmute / 0-100)

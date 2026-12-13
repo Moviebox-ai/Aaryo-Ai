@@ -63,48 +63,22 @@ Never pretend to perform device actions, web searches, or file operations that y
             .lowercase()
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), "")
             .replace(Regex("\\s+"), " ")
-        return normalized in setOf(
-            "hello aaru",
-            "hey aaru",
-            "hi aaru",
-            "aaru",
-            "hello aaryo",
-            "helo aaryo",
-            "halo aaryo",
-            "hi aaryo",
-            "hey aaryo",
-            "ok aaryo",
-            "okay aaryo",
-            "hello aryo",
-            "hello aario",
-            "hello aarya",
-            "hello aariu",
-            "hi aryo",
-            "hey aryo",
-            "hey aario",
-            "hey aarya",
-            "namaste aaryo",
-            "aaryo",
-            "jarvis",
-            "hello jarvis",
-            "hey jarvis",
-            "hi jarvis",
-            "ok jarvis",
-            "okay jarvis",
-            "हेलो आरु",
-            "हेलो आरू",
-            "आरु",
-            "आरू",
-            "हेलो आर्यो",
-            "हेल्लो आर्यो",
-            "हे आर्यो",
-            "हाय आर्यो",
-            "ओके आर्यो",
-            "आर्यो",
-            "जार्विस",
-            "हेलो जार्विस",
-            "हे जार्विस"
+        val knownGreetings = setOf(
+            "hello aaru", "hey aaru", "hi aaru", "aaru",
+            "hello aaryo", "helo aaryo", "halo aaryo", "hi aaryo",
+            "hey aaryo", "ok aaryo", "okay aaryo", "hello aryo",
+            "hello aario", "hello aarya", "hello aariu", "hi aryo",
+            "hey aryo", "hey aario", "hey aarya", "namaste aaryo",
+            "aaryo", "jarvis", "hello jarvis", "hey jarvis", "hi jarvis",
+            "ok jarvis", "okay jarvis", "हेलो आरु", "हेलो आरू", "आरु",
+            "आरू", "हे आरु", "हे आरू", "हेलो आर्यो", "हेल्लो आर्यो",
+            "हे आर्यो", "हाय आर्यो", "ओके आर्यो", "आर्यो", "जार्विस",
+            "हेलो जार्विस", "हे जार्विस"
         )
+        if (normalized in knownGreetings) return true
+
+        // Keep greeting detection consistent with wake-word stripping for Hindi variants.
+        return containsWakeWord(transcript) && stripWakeWord(transcript).isBlank()
     }
 
     fun containsWakeWord(transcript: String): Boolean {

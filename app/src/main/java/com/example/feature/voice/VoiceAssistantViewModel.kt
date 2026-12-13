@@ -76,7 +76,7 @@ data class VoiceAssistantUiState(
     val partialTranscript: String = "",
     val commandInput: String = "",
     val lastTranscript: String = "",
-    val lastReply: String = "J.A.R.V.I.S. Voice Core online. Say \"Hello Aaryo\", \"Hey Jarvis\", or speak any command directly.",
+    val lastReply: String = "Aaru Voice Core online. Say \"Hey Aaru\", or speak any command directly.",
     val lastActionBadge: String? = null,
     val lastActionSucceeded: Boolean = true,
     val errorText: String? = null,
@@ -439,7 +439,7 @@ class VoiceAssistantViewModel(
                     awaitingFollowUpCommand = true,
                     lastTranscript = clean,
                     lastReply = greetingReply,
-                    lastActionBadge = "J.A.R.V.I.S. Active",
+                    lastActionBadge = "Aaru Active",
                     lastActionSucceeded = true
                 )
             }
@@ -488,7 +488,7 @@ class VoiceAssistantViewModel(
                         wakeWordDetected = true,
                         lastTranscript = clean,
                         lastReply = greetingReply,
-                        lastActionBadge = "J.A.R.V.I.S. Active",
+                        lastActionBadge = "Aaru Active",
                         lastActionSucceeded = true,
                         partialTranscript = "",
                         errorText = null
@@ -801,7 +801,7 @@ class VoiceAssistantViewModel(
             } catch (exception: Exception) {
                 soundEffectsPlayer.playErrorChime(_uiState.value.settings.soundEffectsEnabled)
                 val detail = exception.message?.take(120) ?: "unexpected error"
-                val friendly = "Aaryo could not complete that request. Please try again. ($detail)"
+                val friendly = "Aaru could not complete that request. Please try again. ($detail)"
                 _uiState.update {
                     it.copy(phase = VoiceSessionPhase.ERROR, lastReply = friendly, lastActionBadge = null, errorText = friendly)
                 }
