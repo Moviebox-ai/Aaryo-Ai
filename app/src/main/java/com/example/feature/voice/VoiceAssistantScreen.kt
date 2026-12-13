@@ -137,7 +137,6 @@ fun VoiceAssistantScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var permissionDenied by remember { mutableStateOf(false) }
-    var pendingBackgroundWakeWordStart by remember { mutableStateOf(false) }
     var showCalibrationSheet by remember { mutableStateOf(false) }
 
     val checkMicPermission: () -> Boolean = remember(context) {
@@ -154,17 +153,6 @@ fun VoiceAssistantScreen(
     ) { granted ->
         permissionDenied = !granted
         viewModel.onMicPermissionResult(granted)
-        if (pendingBackgroundWakeWordStart) {
-            pendingBackgroundWakeWordStart = false
-            if (granted) {
-                // Stop the in-screen SpeechRecognizer before handing the microphone to
-                // the foreground keyword-spotting service.
-                viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = true)
-                BackgroundWakeWordController.start(context)
-            } else {
-                viewModel.setHandsFreeWakeWord(false)
-            }
-        }
     }
 
     val voicePopupLauncher = rememberLauncherForActivityResult(
@@ -190,6 +178,9 @@ fun VoiceAssistantScreen(
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
+                    if (uiState.settings.handsFreeWakeWordEnabled && checkMicPermission()) {
+                        BackgroundWakeWordController.start(context)
+                    }
                 }
                 else -> Unit
             }
@@ -207,6 +198,9 @@ fun VoiceAssistantScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
+            if (uiState.settings.handsFreeWakeWordEnabled && checkMicPermission()) {
+                BackgroundWakeWordController.start(context)
+            }
         }
     }
 
@@ -978,25 +972,11 @@ fun VoiceAssistantScreen(
                     Switch(
                         checked = uiState.settings.handsFreeWakeWordEnabled,
                         onCheckedChange = { enabled ->
-                            if (enabled) {
-                                if (checkMicPermission()) {
-                                    viewModel.onScreenVisibilityChanged(
-                                        visible = false,
-                                        hasMicPermission = true
-                                    )
-                                    viewModel.setHandsFreeWakeWord(true)
-                                    BackgroundWakeWordController.start(context)
-                                } else {
-                                    pendingBackgroundWakeWordStart = true
-                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
+                            if (enabled && !checkMicPermission()) {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             } else {
-                                BackgroundWakeWordController.stop(context)
-                                viewModel.setHandsFreeWakeWord(false)
-                                viewModel.onScreenVisibilityChanged(
-                                    visible = true,
-                                    hasMicPermission = checkMicPermission()
-                                )
+                                if (!enabled) BackgroundWakeWordController.stop(context)
+                                viewModel.setHandsFreeWakeWord(enabled)
                             }
                         }
                     )
