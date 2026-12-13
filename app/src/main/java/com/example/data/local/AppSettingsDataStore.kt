@@ -160,6 +160,7 @@ class AppSettingsDataStore(
         val KEY_SPEECH_SPEED = floatPreferencesKey("speech_speed")
         val KEY_AUTO_SPEAK = booleanPreferencesKey("auto_speak_replies")
         val KEY_HANDS_FREE_WAKE_WORD = booleanPreferencesKey("hands_free_wake_word")
+        val KEY_BACKGROUND_WAKE_WORD = booleanPreferencesKey("background_wake_word_enabled")
         val KEY_SOUND_EFFECTS = booleanPreferencesKey("sound_effects_enabled")
         val KEY_PERSONALITY = stringPreferencesKey("ai_personality_mode")
         val KEY_TEMPERATURE = floatPreferencesKey("generation_temperature")
