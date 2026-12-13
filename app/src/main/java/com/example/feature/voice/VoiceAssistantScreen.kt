@@ -115,6 +115,7 @@ import com.example.ui.components.HudBackdrop
 import com.example.ui.components.HudSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalGemChatExtendedColors
+import com.example.voice.BackgroundWakeWordController
 import kotlinx.coroutines.launch
 
 private data class QuickVoiceProtocol(
@@ -136,6 +137,7 @@ fun VoiceAssistantScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var permissionDenied by remember { mutableStateOf(false) }
+    var pendingBackgroundWakeWordStart by remember { mutableStateOf(false) }
     var showCalibrationSheet by remember { mutableStateOf(false) }
 
     val checkMicPermission: () -> Boolean = remember(context) {
@@ -152,6 +154,17 @@ fun VoiceAssistantScreen(
     ) { granted ->
         permissionDenied = !granted
         viewModel.onMicPermissionResult(granted)
+        if (pendingBackgroundWakeWordStart) {
+            pendingBackgroundWakeWordStart = false
+            if (granted) {
+                // Stop the in-screen SpeechRecognizer before handing the microphone to
+                // the foreground keyword-spotting service.
+                viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = true)
+                BackgroundWakeWordController.start(context)
+            } else {
+                viewModel.setHandsFreeWakeWord(false)
+            }
+        }
     }
 
     val voicePopupLauncher = rememberLauncherForActivityResult(
@@ -168,10 +181,11 @@ fun VoiceAssistantScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, uiState.settings.handsFreeWakeWordEnabled) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    BackgroundWakeWordController.stop(context)
                     viewModel.onScreenVisibilityChanged(visible = true, hasMicPermission = checkMicPermission())
                 }
                 Lifecycle.Event.ON_PAUSE -> {
@@ -955,7 +969,7 @@ fun VoiceAssistantScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Hands-Free Voice Listening", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Continuously listens while Voice Core is open.",
+                            text = "Offline Hey Aaru detection continues with the screen locked. A persistent microphone notification stays visible.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -963,7 +977,28 @@ fun VoiceAssistantScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = uiState.settings.handsFreeWakeWordEnabled,
-                        onCheckedChange = { viewModel.setHandsFreeWakeWord(it) }
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                if (checkMicPermission()) {
+                                    viewModel.onScreenVisibilityChanged(
+                                        visible = false,
+                                        hasMicPermission = true
+                                    )
+                                    viewModel.setHandsFreeWakeWord(true)
+                                    BackgroundWakeWordController.start(context)
+                                } else {
+                                    pendingBackgroundWakeWordStart = true
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            } else {
+                                BackgroundWakeWordController.stop(context)
+                                viewModel.setHandsFreeWakeWord(false)
+                                viewModel.onScreenVisibilityChanged(
+                                    visible = true,
+                                    hasMicPermission = checkMicPermission()
+                                )
+                            }
+                        }
                     )
                 }
 
