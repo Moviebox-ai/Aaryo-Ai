@@ -135,7 +135,6 @@ fun VoiceAssistantScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val handsFreeWakeWordEnabled by rememberUpdatedState(uiState.settings.handsFreeWakeWordEnabled)
     val backgroundWakeWordEnabled by rememberUpdatedState(uiState.settings.backgroundWakeWordEnabled)
     val extended = LocalGemChatExtendedColors.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -183,6 +182,9 @@ fun VoiceAssistantScreen(
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             } else {
                 pendingBackgroundWakeWordStart = false
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Allow notifications to keep the background microphone service visible.")
+                }
             }
         }
     }
