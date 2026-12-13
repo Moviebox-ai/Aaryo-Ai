@@ -47,7 +47,8 @@ data class LocalAccountRecord(
     val roleTitle: String,
     val saltBase64: String,
     val passwordHashBase64: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val hashIterations: Int = 12_000
 )
 
 @JsonClass(generateAdapter = true)
@@ -123,7 +124,7 @@ class AuthSessionStore(
         }
 
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val hash = hashPassword(password, salt)
+        val hash = hashPassword(password, salt, CURRENT_PBKDF2_ITERATIONS)
         val userId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
 
@@ -132,10 +133,11 @@ class AuthSessionStore(
             displayName = cleanName,
             callSign = cleanName.split(" ").firstOrNull().orEmpty().ifBlank { "Operator" },
             email = cleanEmail,
-            roleTitle = "Aaryo Operator",
+            roleTitle = "Aaru Operator",
             saltBase64 = Base64.encodeToString(salt, Base64.NO_WRAP),
             passwordHashBase64 = Base64.encodeToString(hash, Base64.NO_WRAP),
-            createdAtMillis = now
+            createdAtMillis = now,
+            hashIterations = CURRENT_PBKDF2_ITERATIONS
         )
         val profile = UserProfile(
             id = userId,
@@ -173,7 +175,8 @@ class AuthSessionStore(
             ?: return AuthResult.Error("Stored credential record is invalid.")
         val expectedHash = runCatching { Base64.decode(record.passwordHashBase64, Base64.NO_WRAP) }.getOrNull()
             ?: return AuthResult.Error("Stored credential record is invalid.")
-        val actualHash = hashPassword(password, salt)
+        val iterations = record.hashIterations.takeIf { it in LEGACY_PBKDF2_ITERATIONS..CURRENT_PBKDF2_ITERATIONS } ?: LEGACY_PBKDF2_ITERATIONS
+        val actualHash = hashPassword(password, salt, iterations)
 
         if (!MessageDigest.isEqual(expectedHash, actualHash)) {
             return AuthResult.Error("Incorrect password. Please check and try again.")
@@ -188,7 +191,25 @@ class AuthSessionStore(
             isGuest = false,
             createdAtMillis = record.createdAtMillis
         )
+        val upgradedCredential = if (iterations < CURRENT_PBKDF2_ITERATIONS) {
+            val newSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            record.copy(
+                saltBase64 = Base64.encodeToString(newSalt, Base64.NO_WRAP),
+                passwordHashBase64 = Base64.encodeToString(
+                    hashPassword(password, newSalt, CURRENT_PBKDF2_ITERATIONS),
+                    Base64.NO_WRAP
+                ),
+                hashIterations = CURRENT_PBKDF2_ITERATIONS
+            )
+        } else null
         dataStore.edit { editPrefs ->
+            if (upgradedCredential != null) {
+                val currentEnvelope = parseAccounts(editPrefs[KEY_ACCOUNTS_JSON])
+                val upgradedAccounts = currentEnvelope.accounts.map { account ->
+                    if (account.id == record.id) upgradedCredential else account
+                }
+                editPrefs[KEY_ACCOUNTS_JSON] = accountsAdapter.toJson(LocalAccountsEnvelope(upgradedAccounts))
+            }
             editPrefs[KEY_ACTIVE_PROFILE_JSON] = profileAdapter.toJson(profile)
             editPrefs[KEY_IS_AUTHENTICATED] = true
             editPrefs[KEY_IS_GUEST] = false
@@ -267,13 +288,20 @@ class AuthSessionStore(
         return email.contains("@") && email.contains(".") && !email.contains(" ") && email.length >= 5
     }
 
-    private fun hashPassword(password: String, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, HASH_BITS)
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    private fun hashPassword(password: String, salt: ByteArray, iterations: Int): ByteArray {
+        val passwordChars = password.toCharArray()
+        val spec = PBEKeySpec(passwordChars, salt, iterations, HASH_BITS)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            passwordChars.fill('\u0000')
+        }
     }
 
     private companion object {
-        const val PBKDF2_ITERATIONS = 12_000
+        const val LEGACY_PBKDF2_ITERATIONS = 12_000
+        const val CURRENT_PBKDF2_ITERATIONS = 600_000
         const val HASH_BITS = 256
         val KEY_IS_AUTHENTICATED = booleanPreferencesKey("is_authenticated")
         val KEY_IS_GUEST = booleanPreferencesKey("is_guest")
