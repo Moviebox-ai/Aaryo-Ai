@@ -153,7 +153,6 @@ fun VoiceAssistantScreen(
     }
 
     val enableBackgroundWakeWord: () -> Unit = {
-        viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = true)
         viewModel.setBackgroundWakeWordEnabled(true)
         BackgroundWakeWordController.start(context)
     }
@@ -207,14 +206,15 @@ fun VoiceAssistantScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
-                    BackgroundWakeWordController.stop(context)
+                    if (backgroundWakeWordEnabled && checkMicPermission()) {
+                        BackgroundWakeWordController.start(context)
+                    } else {
+                        BackgroundWakeWordController.stop(context)
+                    }
                     viewModel.onScreenVisibilityChanged(visible = true, hasMicPermission = checkMicPermission())
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
-                    if (backgroundWakeWordEnabled && checkMicPermission()) {
-                        BackgroundWakeWordController.start(context)
-                    }
                 }
                 else -> Unit
             }
@@ -224,7 +224,11 @@ fun VoiceAssistantScreen(
         // Lifecycle observers do not replay the current ON_RESUME event, so sync
         // the voice session immediately when the screen is already visible.
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            BackgroundWakeWordController.stop(context)
+            if (backgroundWakeWordEnabled && checkMicPermission()) {
+                BackgroundWakeWordController.start(context)
+            } else {
+                BackgroundWakeWordController.stop(context)
+            }
             viewModel.onScreenVisibilityChanged(
                 visible = true,
                 hasMicPermission = checkMicPermission()
@@ -233,9 +237,6 @@ fun VoiceAssistantScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
-            if (backgroundWakeWordEnabled && checkMicPermission()) {
-                BackgroundWakeWordController.start(context)
-            }
         }
     }
 
@@ -1052,10 +1053,6 @@ fun VoiceAssistantScreen(
                                 pendingBackgroundWakeWordStart = false;
                                 BackgroundWakeWordController.stop(context)
                                 viewModel.setBackgroundWakeWordEnabled(false)
-                                viewModel.onScreenVisibilityChanged(
-                                    visible = true,
-                                    hasMicPermission = checkMicPermission()
-                                )
                             }
                         }
                     )
