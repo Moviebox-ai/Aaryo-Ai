@@ -224,9 +224,14 @@ class BackgroundWakeWordService : Service() {
 
     private fun stopRecognition() {
         running = false
-        worker?.interrupt()
-        worker = null
+        val activeWorker = worker
+        activeWorker?.interrupt()
         releaseAudio()
+        if (activeWorker != null && activeWorker !== Thread.currentThread()) {
+            runCatching { activeWorker.join(1_500L) }
+                .onFailure { Log.w(TAG, "Interrupted while waiting for audio worker shutdown", it) }
+        }
+        worker = null
         stream?.let { runCatching { it.release() } }
         stream = null
         spotter?.let { runCatching { it.release() } }
