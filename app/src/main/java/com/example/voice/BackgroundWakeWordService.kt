@@ -90,7 +90,7 @@ class BackgroundWakeWordService : Service() {
             val config = KeywordSpotterConfig(
                 featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
                 modelConfig = modelConfig,
-                keywordsFile = "$modelDir/aaru-keywords.txt"
+                keywordsFile = "$modelDir/keywords.txt"
             )
             spotter = KeywordSpotter(assetManager = assets, config = config)
             stream = spotter?.createStream("hey aaru")
@@ -127,7 +127,9 @@ class BackgroundWakeWordService : Service() {
                             activeSpotter.decode(activeStream)
                             if (activeSpotter.getResult(activeStream).keyword.isNotBlank()) {
                                 activeSpotter.reset(activeStream)
+                                running = false
                                 onWakeWordDetected()
+                                break
                             }
                         }
                     }
@@ -168,6 +170,9 @@ class BackgroundWakeWordService : Service() {
             .build()
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(WAKE_NOTIFICATION_ID, notification)
+        // Release the microphone before the user opens the foreground voice interface.
+        running = false
+        stopSelf()
     }
 
     private fun buildNotification(): Notification {
