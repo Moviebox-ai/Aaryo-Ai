@@ -840,6 +840,12 @@ class VoiceAssistantViewModel(
         }
     }
 
+    fun setBackgroundWakeWordEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setBackgroundWakeWordEnabled(enabled)
+        }
+    }
+
     fun setHandsFreeWakeWord(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setHandsFreeWakeWordEnabled(enabled)
