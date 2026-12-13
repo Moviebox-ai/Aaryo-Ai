@@ -261,6 +261,7 @@ fun VoiceAssistantScreen(
     val statusLabel = when (uiState.phase) {
         VoiceSessionPhase.IDLE -> when {
             !uiState.hasMicPermission -> "ALLOW MICROPHONE"
+            uiState.settings.backgroundWakeWordEnabled -> "BACKGROUND WAKE WORD ACTIVE"
             uiState.isMicMuted -> "LIVE MIC MUTED"
             else -> "VOICE STANDBY"
         }
