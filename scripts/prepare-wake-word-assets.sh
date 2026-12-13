@@ -46,10 +46,7 @@ if [[ ! -f "$APP_DIR/src/main/assets/$MODEL_NAME/tokens.txt" ]]; then
 fi
 
 MODEL_DIR="$APP_DIR/src/main/assets/$MODEL_NAME"
-for required in tokens.txt encoder-epoch-12-avg-2-chunk-16-left-64.onnx decoder-epoch-12-avg-2-chunk-16-left-64.onnx joiner-epoch-12-avg-2-chunk-16-left-64.onnx; do
+for required in tokens.txt keywords.txt encoder-epoch-12-avg-2-chunk-16-left-64.onnx decoder-epoch-12-avg-2-chunk-16-left-64.onnx joiner-epoch-12-avg-2-chunk-16-left-64.onnx; do
   test -s "$MODEL_DIR/$required"
 done
 
-cat > "$MODEL_DIR/aaru-keywords.txt" <<'EOF'
-hey aaru
-EOF
