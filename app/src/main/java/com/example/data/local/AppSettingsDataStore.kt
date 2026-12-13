@@ -48,6 +48,7 @@ class AppSettingsDataStore(
                 speechSpeed = prefs[KEY_SPEECH_SPEED] ?: 1.0f,
                 autoSpeakReplies = prefs[KEY_AUTO_SPEAK] ?: true,
                 handsFreeWakeWordEnabled = prefs[KEY_HANDS_FREE_WAKE_WORD] ?: true,
+                backgroundWakeWordEnabled = prefs[KEY_BACKGROUND_WAKE_WORD] ?: false,
                 soundEffectsEnabled = prefs[KEY_SOUND_EFFECTS] ?: true,
                 personalityMode = AiPersonalityMode.fromStorageKey(prefs[KEY_PERSONALITY]),
                 temperature = prefs[KEY_TEMPERATURE] ?: 0.7f,
@@ -102,6 +103,10 @@ class AppSettingsDataStore(
         dataStore.edit { prefs ->
             prefs[KEY_AUTO_SPEAK] = enabled
         }
+    }
+
+    suspend fun updateBackgroundWakeWordEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_BACKGROUND_WAKE_WORD] = enabled }
     }
 
     suspend fun updateHandsFreeWakeWordEnabled(enabled: Boolean) {
