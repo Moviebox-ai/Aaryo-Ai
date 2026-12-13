@@ -85,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,6 +134,7 @@ fun VoiceAssistantScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val handsFreeWakeWordEnabled by rememberUpdatedState(uiState.settings.handsFreeWakeWordEnabled)
     val extended = LocalGemChatExtendedColors.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -178,7 +180,7 @@ fun VoiceAssistantScreen(
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     viewModel.onScreenVisibilityChanged(visible = false, hasMicPermission = checkMicPermission())
-                    if (uiState.settings.handsFreeWakeWordEnabled && checkMicPermission()) {
+                    if (handsFreeWakeWordEnabled && checkMicPermission()) {
                         BackgroundWakeWordController.start(context)
                     }
                 }
