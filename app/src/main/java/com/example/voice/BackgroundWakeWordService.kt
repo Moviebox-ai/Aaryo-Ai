@@ -12,6 +12,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -33,6 +34,7 @@ class BackgroundWakeWordService : Service() {
     @Volatile private var running = false
     private var audioRecord: AudioRecord? = null
     private var worker: Thread? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private var spotter: KeywordSpotter? = null
     private var stream: OnlineStream? = null
 
@@ -61,11 +63,20 @@ class BackgroundWakeWordService : Service() {
                     } else {
                         startForeground(NOTIFICATION_ID, notification)
                     }
+                    acquireWakeLock()
                     startRecognition()
                 }
             }
         }
         return START_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        val powerManager = getSystemService(PowerManager::class.java)
+        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:AaruWakeWord").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
     }
 
     private fun startRecognition() {
@@ -224,6 +235,8 @@ class BackgroundWakeWordService : Service() {
 
     override fun onDestroy() {
         stopRecognition()
+        wakeLock?.let { lock -> if (lock.isHeld) lock.release() }
+        wakeLock = null
         super.onDestroy()
     }
 
