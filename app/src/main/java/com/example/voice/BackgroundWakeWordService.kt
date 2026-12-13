@@ -129,7 +129,8 @@ class BackgroundWakeWordService : Service() {
                 try {
                     while (running && !Thread.currentThread().isInterrupted) {
                         val count = recorder.read(pcm, 0, pcm.size)
-                        if (count <= 0) continue
+                        if (count < 0) error("AudioRecord read failed: $count")
+                        if (count == 0) continue
                         val samples = FloatArray(count) { pcm[it] / 32768.0f }
                         val activeSpotter = spotter ?: break
                         val activeStream = stream ?: break
@@ -171,10 +172,10 @@ class BackgroundWakeWordService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+        val notification = NotificationCompat.Builder(this, WAKE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_aaru)
             .setContentTitle("Aaru heard you")
-            .setContentText("Tap to open Aaru Voice and give your command.")
+            .setContentText("Tap to open Aaru and continue with voice.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -195,7 +196,7 @@ class BackgroundWakeWordService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_aaru)
             .setContentTitle("Aaru is listening")
             .setContentText("Background wake-word detection is active.")
             .setOngoing(true)
@@ -206,12 +207,18 @@ class BackgroundWakeWordService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val manager = getSystemService(NotificationManager::class.java)
+            val serviceChannel = NotificationChannel(
                 CHANNEL_ID,
                 "Aaru background voice",
                 NotificationManager.IMPORTANCE_LOW
             ).apply { description = "Persistent notification while Aaru listens for its wake word." }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val wakeChannel = NotificationChannel(
+                WAKE_CHANNEL_ID,
+                "Aaru wake-word alerts",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = "Alert shown after the Hey Aaru wake phrase is detected." }
+            manager.createNotificationChannels(listOf(serviceChannel, wakeChannel))
         }
     }
 
@@ -248,6 +255,7 @@ class BackgroundWakeWordService : Service() {
         const val ACTION_WAKE_WORD_DETECTED = "com.aaryo.aaryoai.action.WAKE_WORD_DETECTED"
         private const val TAG = "AaruWakeWord"
         private const val CHANNEL_ID = "aaru_background_voice"
+        private const val WAKE_CHANNEL_ID = "aaru_wake_word_alerts"
         private const val NOTIFICATION_ID = 7401
         private const val WAKE_NOTIFICATION_ID = 7402
         private const val STOP_REQUEST_CODE = 7403
